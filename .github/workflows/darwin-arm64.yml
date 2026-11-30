@@ -1,0 +1,80 @@
+name: darwin-arm64
+
+on:
+  push:
+    branches: [darwin-arm64-ci]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          uname -m
+          sw_vers
+          clang --version | head -1
+          ls /opt/homebrew/bin/ | grep -E '^gcc-[0-9]+$' || brew install gcc
+          GCCBIN=$(ls /opt/homebrew/bin/ | grep -E '^gcc-[0-9]+$' | sort -t- -k2 -n | tail -1)
+          echo "GCCBIN=$GCCBIN" >> "$GITHUB_ENV"
+          $GCCBIN --version | head -1
+          mkdir -p include && ln -sf ../inc include/freebasic
+
+      - name: Stage 1 - rtlib and gfxlib2 with clang
+        run: make rtlib gfxlib2 -j4
+
+      - name: Stage 1 - bootstrap fbc with clang (expected to fail on goto *)
+        continue-on-error: true
+        run: |
+          clang -c -nostdinc -Wno-unused-label -fno-strict-aliasing -fwrapv -w bootstrap/darwin-aarch64/error.c -o /tmp/err-clang.o 2>&1 | head -5 || true
+          for f in bootstrap/darwin-aarch64/*.c; do clang -c -nostdinc -w -fwrapv -fno-strict-aliasing $f -o /tmp/x.o 2>/dev/null || echo "clang FAILED: $f"; done
+
+      - name: Stage 1 - bootstrap fbc with gcc
+        run: |
+          make bootstrap-minimal CC=$GCCBIN -j4
+          bin/fbc -version
+          mv bin/fbc bin/fbc-boot
+
+      - name: Stage 2 - fbc built by the bootstrap fbc
+        run: |
+          GCC=$GCCBIN make compiler FBC=$PWD/bin/fbc-boot -j4
+          bin/fbc -version
+
+      - name: Programs
+        run: |
+          export GCC=$GCCBIN
+          mkdir -p /tmp/t && cd /tmp/t
+          cat > hello.bas <<'EOF'
+          Print "Hello from FreeBASIC on "; __FB_ARCH__ (); " "; __FB_BACKEND__
+          Dim s As String = "abc"
+          Dim w As WString * 20 = "wide"
+          Print Len(s), Len(w)
+          EOF
+          cat > onerr.bas <<'EOF'
+          Function f() As Integer
+            On Error Goto handler
+            Error 5
+            Return 1
+          handler:
+            Print "caught error"; Err
+            Resume Next
+          End Function
+          Print f()
+          EOF
+          $GITHUB_WORKSPACE/bin/fbc -w all hello.bas && ./hello
+          $GITHUB_WORKSPACE/bin/fbc -w all -e -ex onerr.bas && ./onerr
+          file hello
+          echo "--- without GCC (Apple clang), -e:"
+          (unset GCC; $GITHUB_WORKSPACE/bin/fbc -e onerr.bas -x onerr-clang && ./onerr-clang) || echo "clang build of -e program failed"
+
+      - name: Unit tests
+        continue-on-error: true
+        run: |
+          export GCC=$GCCBIN
+          printf 'void *fb_hGL_GetProcAddress(const char *n) { (void)n; return 0; }\n' > /tmp/glstub.c
+          clang -c /tmp/glstub.c -o /tmp/glstub.o
+          cd tests
+          make unit-tests FBC="$GITHUB_WORKSPACE/bin/fbc -i $GITHUB_WORKSPACE/inc" FBC_LFLAGS="-l fbcunit -p fbcunit/lib -fbgfx -x fbc-tests -v /tmp/glstub.o" 2>&1 | tail -60
