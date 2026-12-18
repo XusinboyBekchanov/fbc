@@ -202,8 +202,9 @@ jobs:
 
   # ===========================================================================
   # Linux ARM: aarch64 natively on GitHub's ARM runner, 32-bit ARM (armv7 hard
-  # float) in an arm32v7 Debian container on the same runner. gas64 is
-  # x86_64 only, so these use the gcc backend.
+  # float) in an arm32v7 Debian container on the same runner, through QEMU:
+  # the CPU of the runner can't run 32-bit ARM code ("exec format error").
+  # gas64 is x86_64 only, so these use the gcc backend.
   # ===========================================================================
   linux-arm:
     runs-on: ubuntu-24.04-arm
@@ -215,16 +216,24 @@ jobs:
             arch: aarch64
             image: "arm64v8/debian:bookworm"
             platform: "linux/arm64"
+            qemu: false
           - name: "Linux armv7 (32-bit, hard float)"
             arch: arm
             image: "arm32v7/debian:bookworm"
             platform: "linux/arm/v7"
+            qemu: true
 
     name: ${{ matrix.name }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Set up QEMU for 32-bit ARM
+        if: matrix.qemu
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm
 
       - name: Build and test in ${{ matrix.image }}
         run: |
@@ -532,8 +541,13 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           cd doc/manual
-          if ! make refresh </dev/null; then
-            echo "::warning::wiki download failed, using the committed cache"
+          # The wiki may answer automated requests with a bot check page
+          # instead of the page list ("One moment, please..."), then nothing
+          # is downloaded although make succeeds: check the number of pages.
+          make refresh </dev/null || true
+          pages=$(ls cache/*.wakka 2>/dev/null | wc -l)
+          if [ "$pages" -lt 500 ]; then
+            echo "::warning::wiki download failed ($pages pages), using the committed cache"
             rm -rf cache
             git checkout -- cache
           fi
