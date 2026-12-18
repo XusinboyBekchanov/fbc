@@ -201,6 +201,86 @@ jobs:
             inc/
 
   # ===========================================================================
+  # Linux ARM: aarch64 natively on GitHub's ARM runner, 32-bit ARM (armv7 hard
+  # float) in an arm32v7 Debian container on the same runner. gas64 is
+  # x86_64 only, so these use the gcc backend.
+  # ===========================================================================
+  linux-arm:
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: "Linux aarch64"
+            arch: aarch64
+            image: "arm64v8/debian:bookworm"
+            platform: "linux/arm64"
+          - name: "Linux armv7 (32-bit, hard float)"
+            arch: arm
+            image: "arm32v7/debian:bookworm"
+            platform: "linux/arm/v7"
+
+    name: ${{ matrix.name }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build and test in ${{ matrix.image }}
+        run: |
+          cat > ci-arm.sh <<'EOF'
+          set -ex
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get -qq update
+          apt-get -y -qq --no-install-recommends install \
+            ca-certificates wget xz-utils git gcc g++ make \
+            libncurses-dev libffi-dev libgl1-mesa-dev libglu1-mesa-dev \
+            libgpm-dev libx11-dev libxext-dev libxpm-dev \
+            libxrender-dev libxrandr-dev libcunit1-dev libcurl4-openssl-dev
+          uname -m
+          git config --global --add safe.directory /w
+
+          BOOTSTRAP_PACKAGE="FreeBASIC-${BOOTSTRAP_VERSION}-source-bootstrap"
+          wget -q "https://github.com/freebasic/fbc/releases/download/${BOOTSTRAP_VERSION}/${BOOTSTRAP_PACKAGE}.tar.xz"
+          tar xf "${BOOTSTRAP_PACKAGE}.tar.xz"
+          ( cd "${BOOTSTRAP_PACKAGE}" && make -j$(nproc) bootstrap )
+
+          rm -f config.mk
+          echo "CFLAGS += -Werror" > config.mk
+          make -j$(nproc) FBC="$PWD/${BOOTSTRAP_PACKAGE}/bin/fbc -i $PWD/${BOOTSTRAP_PACKAGE}/inc" </dev/null
+          mv bin/fbc bin/fbc_pass1
+          make -j$(nproc) clean-compiler
+          make -j$(nproc) compiler FBC="bin/fbc_pass1 -i inc" </dev/null
+          rm bin/fbc_pass1
+          bin/fbc -version
+
+          cd tests
+          make unit-tests FBC="$PWD/../bin/fbc -i $PWD/../inc" </dev/null
+          make log-tests FBC="$PWD/../bin/fbc -i $PWD/../inc" </dev/null
+          if grep RESULT=FAILED failed-*.log; then
+            grep RESULT=FAILED failed-*.log | while read ln; do
+              logfile="$(echo "$ln" | cut -d: -f2)"
+              echo; echo "$logfile"; echo
+              cat "$logfile"
+            done
+            exit 1
+          fi
+          EOF
+          docker run --rm --platform ${{ matrix.platform }} \
+            -e BOOTSTRAP_VERSION -v "$PWD:/w" -w /w \
+            ${{ matrix.image }} bash ci-arm.sh
+
+      - name: Upload fbc binary
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fbc-linux-${{ matrix.arch }}
+          path: |
+            bin/fbc
+            lib/freebasic/linux-${{ matrix.arch }}/
+            inc/
+
+  # ===========================================================================
   # Windows (x86 and x64) using MSYS2 + MinGW-w64
   # ===========================================================================
   windows:
@@ -440,6 +520,24 @@ jobs:
           make FBC="$FBC" </dev/null
           cd ../makefbhelp
           make FBC="$FBC" </dev/null
+          cd ../fbchkdoc
+          make FBC="$FBC" getindex.exe getpage.exe </dev/null
+
+      # The manual is made from doc/manual/cache/*.wakka. The cache in the
+      # repository is the last wiki snapshot committed, so download the
+      # current pages of https://www.freebasic.net/wiki first. Pull requests
+      # use the committed cache (no load on the wiki server for every PR),
+      # and the committed cache is used if the download fails.
+      - name: Download the current wiki pages
+        if: github.event_name != 'pull_request'
+        run: |
+          cd doc/manual
+          if ! make refresh </dev/null; then
+            echo "::warning::wiki download failed, using the committed cache"
+            rm -rf cache
+            git checkout -- cache
+          fi
+          echo "pages in cache: $(ls cache/*.wakka | wc -l)"
 
       - name: Generate documentation (all formats)
         run: |
