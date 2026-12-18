@@ -256,6 +256,13 @@ jobs:
 
           rm -f config.mk
           echo "CFLAGS += -Werror" > config.mk
+          if [ "$(uname -m)" != aarch64 ]; then
+            # fbc's default ARM cpu is armv7-a without FPU, but the gcc of
+            # Debian armhf uses hard float: "selected architecture lacks an
+            # FPU". The bootstrap 1.10.1 fbc has no -arch armv7a+fp yet.
+            echo "FBFLAGS += -Wc -march=armv7-a+fp" >> config.mk
+            echo "DEFAULT_CPUTYPE_ARM := FB_CPUTYPE_ARMV7A_FP" >> config.mk
+          fi
           make -j$(nproc) FBC="$PWD/${BOOTSTRAP_PACKAGE}/bin/fbc -i $PWD/${BOOTSTRAP_PACKAGE}/inc" </dev/null
           mv bin/fbc bin/fbc_pass1
           make -j$(nproc) clean-compiler
@@ -542,10 +549,11 @@ jobs:
         run: |
           cd doc/manual
           # The wiki may answer automated requests with a bot check page
-          # instead of the page list ("One moment, please..."), then nothing
-          # is downloaded although make succeeds: check the number of pages.
+          # instead of the page list ("Just a moment...", "One moment,
+          # please..."), then nothing is downloaded: check the number of pages.
+          # Not ls: the shell has pipefail and ls fails when there's no page.
           make refresh </dev/null || true
-          pages=$(ls cache/*.wakka 2>/dev/null | wc -l)
+          pages=$(find cache -maxdepth 1 -name '*.wakka' | wc -l)
           if [ "$pages" -lt 500 ]; then
             echo "::warning::wiki download failed ($pages pages), using the committed cache"
             rm -rf cache
