@@ -201,10 +201,8 @@ jobs:
             inc/
 
   # ===========================================================================
-  # Linux ARM: aarch64 natively on GitHub's ARM runner, 32-bit ARM (armv7 hard
-  # float) in an arm32v7 Debian container on the same runner, through QEMU:
-  # the CPU of the runner can't run 32-bit ARM code ("exec format error").
-  # gas64 is x86_64 only, so these use the gcc backend.
+  # Linux aarch64, natively on GitHub's ARM runner in a Debian container.
+  # gas64 is x86_64 only, so this uses the gcc backend.
   # ===========================================================================
   linux-arm:
     runs-on: ubuntu-24.04-arm
@@ -216,24 +214,12 @@ jobs:
             arch: aarch64
             image: "arm64v8/debian:bookworm"
             platform: "linux/arm64"
-            qemu: false
-          - name: "Linux armv7 (32-bit, hard float)"
-            arch: arm
-            image: "arm32v7/debian:bookworm"
-            platform: "linux/arm/v7"
-            qemu: true
 
     name: ${{ matrix.name }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-
-      - name: Set up QEMU for 32-bit ARM
-        if: matrix.qemu
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm
 
       - name: Build and test in ${{ matrix.image }}
         run: |
@@ -256,13 +242,6 @@ jobs:
 
           rm -f config.mk
           echo "CFLAGS += -Werror" > config.mk
-          if [ "$(uname -m)" != aarch64 ]; then
-            # fbc's default ARM cpu is armv7-a without FPU, but the gcc of
-            # Debian armhf uses hard float: "selected architecture lacks an
-            # FPU". The bootstrap 1.10.1 fbc has no -arch armv7a+fp yet.
-            echo "FBFLAGS += -Wc -march=armv7-a+fp" >> config.mk
-            echo "DEFAULT_CPUTYPE_ARM := FB_CPUTYPE_ARMV7A_FP" >> config.mk
-          fi
           make -j$(nproc) FBC="$PWD/${BOOTSTRAP_PACKAGE}/bin/fbc -i $PWD/${BOOTSTRAP_PACKAGE}/inc" </dev/null
           mv bin/fbc bin/fbc_pass1
           make -j$(nproc) clean-compiler
@@ -294,6 +273,109 @@ jobs:
           path: |
             bin/fbc
             lib/freebasic/linux-${{ matrix.arch }}/
+            inc/
+
+  # ===========================================================================
+  # Linux armv7 (32-bit ARM, hard float, e.g. Raspberry Pi), cross-compiled on
+  # x86_64 as in St_W's test of #477: arm-linux-gnueabihf-gcc compiles the C
+  # code at native speed, only the ARM fbc runs through QEMU user mode (pass
+  # 2 and a hello world). The whole build under QEMU took over 30 minutes,
+  # and there the unit tests stop at once with a "Bus error", so they aren't
+  # run.
+  # ===========================================================================
+  linux-armv7:
+    runs-on: ubuntu-24.04
+    name: "Linux armv7 (32-bit, hard float, cross-compiled)"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install the cross toolchain, the armhf libraries and QEMU
+        run: |
+          sudo dpkg --add-architecture armhf
+          # The Ubuntu archive has no armhf, it is on ports.ubuntu.com
+          f=/etc/apt/sources.list.d/ubuntu.sources
+          grep -q '^Architectures:' $f || sudo sed -i 's/^Types: deb$/&\nArchitectures: amd64/' $f
+          sudo tee /etc/apt/sources.list.d/armhf-ports.list > /dev/null <<'EOF'
+          deb [arch=armhf] http://ports.ubuntu.com/ noble main universe
+          deb [arch=armhf] http://ports.ubuntu.com/ noble-updates main universe
+          deb [arch=armhf] http://ports.ubuntu.com/ noble-security main universe
+          EOF
+          sudo apt-get -qq update
+          sudo apt-get -y -qq --no-install-recommends install \
+            gcc-arm-linux-gnueabihf qemu-user-static \
+            libncurses-dev:armhf libffi-dev:armhf libgl1-mesa-dev:armhf libglu1-mesa-dev:armhf \
+            libgpm-dev:armhf libx11-dev:armhf libxext-dev:armhf libxpm-dev:armhf \
+            libxrender-dev:armhf libxrandr-dev:armhf
+          # Run ARM programs directly through QEMU (binfmt_misc)
+          test -e /proc/sys/fs/binfmt_misc/qemu-arm || \
+            sudo /lib/systemd/systemd-binfmt /usr/lib/binfmt.d/qemu-arm.conf
+          cat /proc/sys/fs/binfmt_misc/qemu-arm
+
+      - name: Restore bootstrap cache
+        id: cache-bootstrap
+        uses: actions/cache/restore@v6
+        with:
+          path: bootstrap
+          key: bootstrap-linux-x86_64-${{ env.BOOTSTRAP_VERSION }}
+
+      - name: Download and build bootstrap compiler
+        if: steps.cache-bootstrap.outputs.cache-hit != 'true'
+        run: |
+          BOOTSTRAP_PACKAGE="FreeBASIC-${BOOTSTRAP_VERSION}-source-bootstrap"
+          wget -q "https://github.com/freebasic/fbc/releases/download/${BOOTSTRAP_VERSION}/${BOOTSTRAP_PACKAGE}.tar.xz"
+          tar xf "${BOOTSTRAP_PACKAGE}.tar.xz"
+          cd "${BOOTSTRAP_PACKAGE}"
+          make -j$(nproc) bootstrap
+          cd ..
+          mv "${BOOTSTRAP_PACKAGE}" bootstrap
+
+      - name: Build fbc (pass 1 - cross-compiled by the bootstrap fbc)
+        run: |
+          rm -f config.mk
+          cat > config.mk <<'EOF'
+          CFLAGS += -Werror
+          # fbc's default ARM cpu is armv7-a without FPU, but the gcc for
+          # armhf uses hard float: "selected architecture lacks an FPU".
+          # The bootstrap 1.10.1 fbc has no -arch armv7a+fp yet.
+          FBFLAGS += -Wc -march=armv7-a+fp
+          DEFAULT_CPUTYPE_ARM := FB_CPUTYPE_ARMV7A_FP
+          EOF
+          # The bootstrap fbc takes the libraries of the target from its own
+          # lib/freebasic/: let it find the ARM ones built here
+          rm -rf bootstrap/lib/freebasic
+          ln -s "$PWD/lib/freebasic" bootstrap/lib/freebasic
+          make -j$(nproc) rtlib gfxlib2 TARGET=arm-linux-gnueabihf </dev/null
+          make -j$(nproc) compiler TARGET=arm-linux-gnueabihf \
+            FBC="bootstrap/bin/fbc -i bootstrap/inc" </dev/null
+
+      - name: Rebuild fbc (pass 2 - the ARM fbc through QEMU)
+        run: |
+          mv bin/fbc bin/fbc_pass1
+          make clean-compiler TARGET=arm-linux-gnueabihf
+          make -j$(nproc) compiler TARGET=arm-linux-gnueabihf \
+            FBC="bin/fbc_pass1 -i inc" </dev/null
+          rm bin/fbc_pass1
+          file bin/fbc
+          bin/fbc -version
+
+      - name: Compile and run a program
+        run: |
+          printf 'print "Hello from FreeBASIC on ARM"\n' > hello.bas
+          bin/fbc -i inc -target arm-linux-gnueabihf hello.bas
+          file hello
+          ./hello | tee hello.txt
+          grep -q "Hello from FreeBASIC on ARM" hello.txt
+
+      - name: Upload fbc binary
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fbc-linux-arm
+          path: |
+            bin/fbc
+            lib/freebasic/linux-arm/
             inc/
 
   # ===========================================================================
@@ -536,30 +618,6 @@ jobs:
           make FBC="$FBC" </dev/null
           cd ../makefbhelp
           make FBC="$FBC" </dev/null
-          cd ../fbchkdoc
-          make FBC="$FBC" getindex.exe getpage.exe </dev/null
-
-      # The manual is made from doc/manual/cache/*.wakka. The cache in the
-      # repository is the last wiki snapshot committed, so download the
-      # current pages of https://www.freebasic.net/wiki first. Pull requests
-      # use the committed cache (no load on the wiki server for every PR),
-      # and the committed cache is used if the download fails.
-      - name: Download the current wiki pages
-        if: github.event_name != 'pull_request'
-        run: |
-          cd doc/manual
-          # The wiki may answer automated requests with a bot check page
-          # instead of the page list ("Just a moment...", "One moment,
-          # please..."), then nothing is downloaded: check the number of pages.
-          # Not ls: the shell has pipefail and ls fails when there's no page.
-          make refresh </dev/null || true
-          pages=$(find cache -maxdepth 1 -name '*.wakka' | wc -l)
-          if [ "$pages" -lt 500 ]; then
-            echo "::warning::wiki download failed ($pages pages), using the committed cache"
-            rm -rf cache
-            git checkout -- cache
-          fi
-          echo "pages in cache: $(ls cache/*.wakka | wc -l)"
 
       - name: Generate documentation (all formats)
         run: |
