@@ -4,6 +4,13 @@ name: Artifacts clean-up
 # Actions storage small:
 #
 # - daily (schedule): the artifacts older than DEFAULT_MAX_AGE_DAYS.
+# - every run, after that: if the artifacts left take more than
+#   STORAGE_KEEP_PERCENT of STORAGE_LIMIT_MB, the artifacts of the oldest
+#   runs, a whole run at a time, until they fit. The newest run is kept.
+#   STORAGE_LIMIT_MB is the size this repository wants to stay within: the
+#   artifact storage of a public repository is not billed, so it is a
+#   guard, not a quota (1 GB at 50% holds about 9 CI runs of ~110 MB).
+#   The size is counted from the artifact list, no billing access is needed.
 # - manually (Actions > Artifacts clean-up > Run workflow): the artifacts
 #   older than the given number of days, or all of them with 0 days, and
 #   optionally all the Actions caches (the bootstrap compiler of ci.yml),
@@ -49,6 +56,8 @@ concurrency:
 
 env:
   DEFAULT_MAX_AGE_DAYS: 7
+  STORAGE_LIMIT_MB: 2000
+  STORAGE_KEEP_PERCENT: 50
 
 jobs:
   cleanup:
@@ -103,24 +112,60 @@ jobs:
 
           # List first, delete afterwards: deleting while paging through the
           # list would shift the pages. Expired artifacts take no storage.
+          # Sorted by creation time, oldest first.
           gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
             --jq '.artifacts[] | select(.expired | not)
                   | [.id, .created_at, .size_in_bytes, .name, (.workflow_run.id // 0)] | @tsv' \
-            > artifacts.tsv
+            | sort -t $'\t' -k2,2 > artifacts.tsv
           echo "$(wc -l < artifacts.tsv) artifacts in the repository"
 
+          delete_artifact() { # id name run created size reason
+            echo "$verb artifact $1 '$2' of run $3, $4, $5 bytes ($6)"
+            if [ "$dry" != true ]; then
+              gh api -X DELETE "repos/$REPO/actions/artifacts/$1"
+            fi
+          }
+
+          # 1. By age
           n=0
           bytes=0
+          : > kept.tsv
           while IFS=$'\t' read -r id created size name run; do
-            [[ "$created" < "$cutoff" ]] || continue
-            echo "$verb artifact $id '$name' of run $run, $created, $size bytes"
-            if [ "$dry" != true ]; then
-              gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+            if [[ "$created" < "$cutoff" ]]; then
+              delete_artifact "$id" "$name" "$run" "$created" "$size" "age"
+              n=$((n + 1))
+              bytes=$((bytes + size))
+            else
+              printf '%s\t%s\t%s\t%s\t%s\n' "$id" "$created" "$size" "$name" "$run" >> kept.tsv
             fi
-            n=$((n + 1))
-            bytes=$((bytes + size))
           done < artifacts.tsv
           summary="$verb $n artifacts, $((bytes / 1048576)) MB ($what)"
+
+          # 2. By storage: the oldest runs, a whole run at a time, until the
+          # artifacts left fit in STORAGE_KEEP_PERCENT of STORAGE_LIMIT_MB.
+          # The newest run is never deleted here (ci.yml may still need it).
+          target=$((STORAGE_LIMIT_MB * 1048576 * STORAGE_KEEP_PERCENT / 100))
+          total=0
+          while IFS=$'\t' read -r id created size name run; do
+            total=$((total + size))
+          done < kept.tsv
+          echo "Artifacts left: $((total / 1048576)) MB, at most $((target / 1048576)) MB ($STORAGE_KEEP_PERCENT% of $STORAGE_LIMIT_MB MB)"
+          sn=0
+          sbytes=0
+          if [ "$total" -gt "$target" ]; then
+            newest_run=$(tail -n 1 kept.tsv | cut -f 5)
+            for r in $(cut -f 5 kept.tsv | awk '!seen[$0]++'); do
+              [ "$total" -gt "$target" ] && [ "$r" != "$newest_run" ] || break
+              while IFS=$'\t' read -r id created size name run; do
+                [ "$run" = "$r" ] || continue
+                delete_artifact "$id" "$name" "$run" "$created" "$size" "storage"
+                total=$((total - size))
+                sn=$((sn + 1))
+                sbytes=$((sbytes + size))
+              done < kept.tsv
+            done
+          fi
+          summary="$summary; ${verb,} $sn artifacts of the oldest runs, $((sbytes / 1048576)) MB (storage over $STORAGE_KEEP_PERCENT% of $STORAGE_LIMIT_MB MB)"
 
           if [ "$caches" = true ]; then
             gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
