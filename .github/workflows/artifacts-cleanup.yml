@@ -1,0 +1,142 @@
+name: Artifacts clean-up
+
+# Deletes the artifacts of this repository's workflow runs, to keep the
+# Actions storage small:
+#
+# - daily (schedule): the artifacts older than DEFAULT_MAX_AGE_DAYS.
+# - manually (Actions > Artifacts clean-up > Run workflow): the artifacts
+#   older than the given number of days, or all of them with 0 days, and
+#   optionally all the Actions caches (the bootstrap compiler of ci.yml),
+#   e.g. if a tool used by the builds turned out to be compromised.
+#   It is a dry run unless "dry run" is unticked AND "delete" is typed in
+#   the confirmation field. Deleting all artifacts while ci.yml runs makes
+#   its documentation job fail (it downloads the fbc-win64 artifact).
+# - on a push that changes this file: a dry run with the daily settings,
+#   which only lists what would be deleted.
+#
+# Only the GitHub REST API is used, with the workflow's own token.
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Delete artifacts older than this many days (0 = all artifacts)'
+        type: number
+        default: 7
+      caches:
+        description: 'Also delete all Actions caches'
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Dry run: only list what would be deleted'
+        type: boolean
+        default: true
+      confirm:
+        description: 'Type "delete" to really delete (not needed for a dry run)'
+        type: string
+        default: ''
+  push:
+    paths: [ '.github/workflows/artifacts-cleanup.yml' ]
+
+permissions:
+  actions: write
+
+concurrency:
+  group: artifacts-cleanup
+  cancel-in-progress: false
+
+env:
+  DEFAULT_MAX_AGE_DAYS: 7
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    name: "Delete old artifacts"
+    steps:
+      - name: Delete artifacts and caches
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          IN_DAYS: ${{ inputs.days }}
+          IN_CACHES: ${{ inputs.caches }}
+          IN_DRY_RUN: ${{ inputs.dry_run }}
+          IN_CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+
+          days=$DEFAULT_MAX_AGE_DAYS
+          caches=false
+          dry=false
+          case "$EVENT" in
+          workflow_dispatch)
+            days=$IN_DAYS
+            caches=$IN_CACHES
+            dry=$IN_DRY_RUN
+            if [ "$dry" != true ] && [ "$IN_CONFIRM" != delete ]; then
+              echo "::error::Not confirmed: type delete in the confirmation field, or run it as a dry run"
+              exit 1
+            fi
+            ;;
+          push)
+            dry=true
+            ;;
+          esac
+          case "$days" in
+          ''|*[!0-9]*)
+            echo "::error::days must be a whole number, got '$days'"
+            exit 1
+            ;;
+          esac
+
+          if [ "$days" -eq 0 ]; then
+            cutoff=9999-12-31T23:59:59Z
+            what="all artifacts"
+          else
+            cutoff=$(date -u -d "-$days days" +%Y-%m-%dT%H:%M:%SZ)
+            what="artifacts created before $cutoff ($days days)"
+          fi
+          if [ "$dry" = true ]; then verb="Would delete"; else verb="Deleted"; fi
+          echo "Repository $REPO, event $EVENT, $what, caches: $caches, dry run: $dry"
+
+          # List first, delete afterwards: deleting while paging through the
+          # list would shift the pages. Expired artifacts take no storage.
+          gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired | not)
+                  | [.id, .created_at, .size_in_bytes, .name, (.workflow_run.id // 0)] | @tsv' \
+            > artifacts.tsv
+          echo "$(wc -l < artifacts.tsv) artifacts in the repository"
+
+          n=0
+          bytes=0
+          while IFS=$'\t' read -r id created size name run; do
+            [[ "$created" < "$cutoff" ]] || continue
+            echo "$verb artifact $id '$name' of run $run, $created, $size bytes"
+            if [ "$dry" != true ]; then
+              gh api -X DELETE "repos/$REPO/actions/artifacts/$id"
+            fi
+            n=$((n + 1))
+            bytes=$((bytes + size))
+          done < artifacts.tsv
+          summary="$verb $n artifacts, $((bytes / 1048576)) MB ($what)"
+
+          if [ "$caches" = true ]; then
+            gh api --paginate "repos/$REPO/actions/caches?per_page=100" \
+              --jq '.actions_caches[] | [.id, .size_in_bytes, .key] | @tsv' > caches.tsv
+            c=0
+            cbytes=0
+            while IFS=$'\t' read -r id size key; do
+              echo "$verb cache $id '$key', $size bytes"
+              if [ "$dry" != true ]; then
+                gh api -X DELETE "repos/$REPO/actions/caches/$id"
+              fi
+              c=$((c + 1))
+              cbytes=$((cbytes + size))
+            done < caches.tsv
+            summary="$summary; ${verb,} $c caches, $((cbytes / 1048576)) MB"
+          fi
+
+          echo "$summary"
+          echo "$summary" >> "$GITHUB_STEP_SUMMARY"
