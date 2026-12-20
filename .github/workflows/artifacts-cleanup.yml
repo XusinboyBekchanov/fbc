@@ -31,7 +31,7 @@ on:
       days:
         description: 'Delete artifacts older than this many days (0 = all artifacts)'
         type: number
-        default: 7
+        default: 30
       caches:
         description: 'Also delete all Actions caches'
         type: boolean
@@ -55,7 +55,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  DEFAULT_MAX_AGE_DAYS: 7
+  DEFAULT_MAX_AGE_DAYS: 30
   STORAGE_LIMIT_MB: 2000
   STORAGE_KEEP_PERCENT: 50
 

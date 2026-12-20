@@ -9,10 +9,10 @@ on:
 
 env:
   BOOTSTRAP_VERSION: "1.10.1"
-  # Days the uploaded fbc packages and the manual are kept. They are for
-  # checking a build, not for distribution; artifacts-cleanup.yml deletes
-  # older ones of earlier runs as well.
-  ARTIFACT_RETENTION_DAYS: 7
+  # Days the uploaded fbc packages and the manual are kept, so the newest
+  # build can still be downloaded after some quiet weeks. artifacts-cleanup.yml
+  # deletes older ones of earlier runs and keeps the total size small.
+  ARTIFACT_RETENTION_DAYS: 30
 
 jobs:
   # ===========================================================================
