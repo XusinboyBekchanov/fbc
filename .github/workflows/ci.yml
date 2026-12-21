@@ -487,31 +487,14 @@ jobs:
           fi
           cp "$REAL_CC1" "$CC1_DIR/"
 
-          # lib/<fbtarget>/ - CRT objects, gcc libs, system import libs
+          # lib/<fbtarget>/ - CRT objects, gcc libs (libstdc++ too) and all
+          # Windows API import libs (msimg32, version, imm32, ...), the same
+          # way as the release packages: the makefile's mingw-libs target
+          if [ "$FBTARGET" = "win64" ]; then FBARCH=x86_64; else FBARCH=x86; fi
           mkdir -p lib/$FBTARGET
-
-          copy_file() {
-            path="$(gcc -print-file-name=$1)"
-            if [ "$path" != "$1" ] && [ -f "$path" ]; then
-              cp "$path" "lib/$FBTARGET/$2"
-              return 0
-            fi
-            return 1
-          }
-
-          for f in crt2.o dllcrt2.o gcrt2.o crtbegin.o crtend.o; do
-            copy_file "$f" "$f" || true
-          done
-
-          for f in libgcc.a libgcc_eh.a libsupc++.a libmingw32.a libmingwex.a libmoldname.a; do
-            copy_file "$f" "$f" || true
-          done
-
-          for lib in advapi32 gdi32 kernel32 msvcrt user32 winmm winspool; do
-            copy_file "lib${lib}.a" "lib${lib}.dll.a" || true
-          done
-
-          copy_file "libffi.a" "libffi.a" || true
+          make mingw-libs ENABLE_STANDALONE=1 TARGET_ARCH=$FBARCH </dev/null
+          cp "$(gcc -print-file-name=libffi.a)" lib/$FBTARGET/libffi.a
+          ls lib/$FBTARGET | wc -l
 
           # DLL dependencies for gcc.exe and tools
           for dll in libwinpthread-1.dll libgcc_s_seh-1.dll libgcc_s_sjlj-1.dll \
