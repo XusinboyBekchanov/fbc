@@ -387,6 +387,7 @@ jobs:
   # ===========================================================================
   windows:
     runs-on: windows-latest
+    continue-on-error: ${{ matrix.experimental }}
     strategy:
       fail-fast: false
       matrix:
@@ -395,10 +396,21 @@ jobs:
             msystem: MINGW32
             pkg_prefix: mingw-w64-i686
             fbtarget: win32
+            variant: ""
+            experimental: false
           - name: "Windows x64 (64-bit)"
             msystem: MINGW64
             pkg_prefix: mingw-w64-x86_64
             fbtarget: win64
+            variant: ""
+            experimental: false
+          # UCRT64: MSYS2 is phasing out MINGW64 (msvcrt), this checks fbc against UCRT
+          - name: "Windows x64 (64-bit, UCRT64, experimental)"
+            msystem: UCRT64
+            pkg_prefix: mingw-w64-ucrt-x86_64
+            fbtarget: win64
+            variant: "-ucrt64"
+            experimental: true
 
     name: ${{ matrix.name }}
 
@@ -428,7 +440,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: bootstrap
-          key: bootstrap-${{ matrix.fbtarget }}-${{ env.BOOTSTRAP_VERSION }}
+          key: bootstrap-${{ matrix.fbtarget }}${{ matrix.variant }}-${{ env.BOOTSTRAP_VERSION }}
 
       - name: Download and build bootstrap compiler
         if: steps.cache-bootstrap.outputs.cache-hit != 'true'
@@ -449,7 +461,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: bootstrap
-          key: bootstrap-${{ matrix.fbtarget }}-${{ env.BOOTSTRAP_VERSION }}
+          key: bootstrap-${{ matrix.fbtarget }}${{ matrix.variant }}-${{ env.BOOTSTRAP_VERSION }}
 
       - name: Populate standalone toolchain dirs
         run: |
@@ -541,6 +553,29 @@ jobs:
           ./fbc hello.bas
           ./hello.exe
 
+      - name: Run unit tests
+        if: matrix.fbtarget == 'win64'
+        run: |
+          cd tests
+          make unit-tests FBC="$PWD/../fbc.exe -i $PWD/../inc" </dev/null
+
+      - name: Run log tests
+        if: matrix.fbtarget == 'win64'
+        run: |
+          cd tests
+          make log-tests FBC="$PWD/../fbc.exe -i $PWD/../inc" </dev/null
+          # make log-tests doesn't fail by itself, the results are in failed-*.log
+          if grep RESULT=FAILED failed-*.log; then
+            grep RESULT=FAILED failed-*.log | while read ln; do
+              logfile="$(echo "$ln" | cut -d: -f2)"
+              echo
+              echo "$logfile"
+              echo
+              cat "$logfile"
+            done
+            exit 1
+          fi
+
       - name: Package standalone compiler
         run: |
           FBTARGET="${{ matrix.fbtarget }}"
@@ -560,7 +595,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
-          name: fbc-${{ matrix.fbtarget }}
+          name: fbc-${{ matrix.fbtarget }}${{ matrix.variant }}
           path: fbc-${{ matrix.fbtarget }}/
 
 
