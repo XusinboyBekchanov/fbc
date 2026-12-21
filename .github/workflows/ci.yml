@@ -537,13 +537,11 @@ jobs:
           ./hello.exe
 
       - name: Run unit tests
-        if: matrix.fbtarget == 'win64'
         run: |
           cd tests
           make unit-tests FBC="$PWD/../fbc.exe -i $PWD/../inc" </dev/null
 
       - name: Run log tests
-        if: matrix.fbtarget == 'win64'
         run: |
           cd tests
           make log-tests FBC="$PWD/../fbc.exe -i $PWD/../inc" </dev/null
