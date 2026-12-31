@@ -2748,6 +2748,7 @@ private sub memfill(byval bytestofill as Integer,byref dst as string,byval dtyp 
 					asm_code("push rdi",KNOALL)
 				end if
 				asm_code("mov rdi, "+regdst, KNOOPTIM)
+				ctx.usedreg Or=(1 Shl KREG_RDI) ''win64: rdi belongs to the calling proc
 			end if
 			asm_code("mov rcx, "+str(nb8), KNOALL)
 			asm_code("mov rax, "+Str(fill8))
@@ -2942,6 +2943,7 @@ private sub memcopy(byval bytestocopy as Integer,byref src as string, byref dst 
 						asm_code("push rdi",KNOALL)
 					end if
 					asm_code("mov rdi, "+regdst, KNOOPTIM)
+					ctx.usedreg Or=(1 Shl KREG_RDI) ''win64: rdi and rsi belong to the calling proc
 				end if
 				if regsrc<>*regstrq(KREG_RSI) then
 					if reghandle(KREG_RSI)<>KREGFREE then
@@ -2949,6 +2951,7 @@ private sub memcopy(byval bytestocopy as Integer,byref src as string, byref dst 
 						asm_code("push rsi",KNOALL)
 					end if
 					asm_code("mov rsi, "+regsrc, KNOOPTIM)
+					ctx.usedreg Or=(1 Shl KREG_RSI)
 				end if
 				asm_code("mov rcx, "+str(nb8), KNOALL)
 				asm_code("rep movsq")
