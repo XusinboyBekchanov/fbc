@@ -4487,7 +4487,13 @@ sub hCMPF_set _
 				end if
 			end if
 
-			ostr = "set" + *recipe->mnemonic + (TABCHAR + rname8lo)
+			'' inverted relation: the reverse condition is also true for NaN's
+			if( recipe->swapinit ) then
+				assert( len( *recipe->rev_mnemonic ) > 0 )
+				ostr = "set" + *recipe->rev_mnemonic + (TABCHAR + rname8lo)
+			else
+				ostr = "set" + *recipe->mnemonic + (TABCHAR + rname8lo)
+			end if
 			outp ostr
 
 			if( env.clopt.fpmode <> FB_FPMODE_FAST ) then

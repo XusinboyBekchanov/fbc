@@ -2618,6 +2618,27 @@ private function _GetDistance _
 
 end function
 
+private function hIsOperand( byval operand as IRVREG ptr, byval vreg as IRVREG ptr ) as integer
+	if( operand = NULL ) then
+		return FALSE
+	end if
+	'' the vreg itself, or its index (only set as long as it's needed to access the memory)
+	function = (operand = vreg) orelse (operand->vidx = vreg)
+end function
+
+'' Does the current TAC use the vreg? Used by the register allocator, to not spill it.
+function irtacIsCurrentOperand( byval vreg as IRVREG ptr ) as integer
+	dim as IRTAC ptr t = ctx.tacidx
+
+	if( (vreg = NULL) or (t = NULL) ) then
+		return FALSE
+	end if
+
+	function = hIsOperand( t->vr.reg.vreg, vreg ) orelse _
+	           hIsOperand( t->v1.reg.vreg, vreg ) orelse _
+	           hIsOperand( t->v2.reg.vreg, vreg )
+end function
+
 private sub _loadVR _
 	( _
 		byval reg as integer, _

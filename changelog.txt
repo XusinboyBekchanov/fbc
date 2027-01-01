@@ -133,6 +133,9 @@ Version 1.20.0
 - makefile: darwin: ffi.h is taken from usr/include/ffi of the SDK of macOS (there is no /usr/include), and the rtlib is built for the same minimum macOS version as fbc gives to the programs (MACOSX_DEPLOYMENT_TARGET, 11.0 by default)
 - fbc: darwin: link with the SDK of macOS (-syslibroot from SDKROOT or xcrun) and -arch arm64 for aarch64; the obsolete -macosx_version_min 10.4 is replaced by one minimum version (MACOSX_DEPLOYMENT_TARGET, 11.0 by default) given to gcc/clang, as and ld (a different one gave a warning of ld for each object)
 - fbc: darwin: no crt objects and no libgcc are linked, the startup code and the runtime of clang are in libSystem
+- gas: LONGINT expressions with array elements or pointers could overwrite the index register when all registers were in use (wrong results or crashes)
+- gas: NOT of a SINGLE/DOUBLE relation gave the result of the relation itself when it was stored from ESI or EDI
+- gas/gas64: IF/WHILE/UNTIL with SHL or SHR as the whole condition took the wrong branch when the shift count was 0
 - fbc: darwin: -dll links with -dylib -install_name and -export with -export_dynamic of the ld of Apple
 - gas64: the internal symbols $mxcsr, $sse41 and $sse41_test are named fb_gas64_mxcsr, fb_gas64_sse41 and fb_gas64_sse41_test ($ starts an immediate value for the assembler of clang)
 - tests: cpp: darwin links the C++ library libc++ (like FreeBSD), there is no libstdc++
