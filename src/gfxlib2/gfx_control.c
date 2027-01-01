@@ -309,7 +309,7 @@ FBCALL void fb_GfxControl_i( int what, ssize_t *param1, ssize_t *param2, ssize_t
 		break;
 
 	case SET_X86_MMX_ENABLED:
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		if (__fb_gfx) {
 			if (fb_CpuDetect() & 0x800000) {
 				if (*param1) {

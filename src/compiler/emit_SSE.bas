@@ -610,7 +610,6 @@ private sub _emitLOADF2I_SSE _
 	dim as integer isFree, reg, wasReg
 
 	dim as FBSYMBOL ptr sym
-	dim as IRVREG ptr tempVreg
 
 	hPrepOperand( dvreg, dst )
 	hPrepOperand( svreg, src )
@@ -793,7 +792,6 @@ private sub _emitLOADI2F_SSE _
 	dim as string aux
 	dim as integer isfree, reg
 	dim as FBSYMBOL ptr sym
-	dim as IRVREG ptr tempVreg
 
 	hPrepOperand( dvreg, dst )
 	hPrepOperand( svreg, src )
@@ -814,11 +812,9 @@ private sub _emitLOADI2F_SSE _
 
 		if( ddsize > 4 ) then
 			sym = symbAllocIntConst( &h40F0000000000000, FB_DATATYPE_ULONGINT )
-			tempVreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, sym, symbGetOfs( sym ) )
 			suffix = "sd "
 		else
 			sym = symbAllocIntConst( &h47800000, FB_DATATYPE_UINT )
-			tempVreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym, symbGetOfs( sym ) )
 			suffix = "ss "
 		end if
 
@@ -832,8 +828,8 @@ private sub _emitLOADI2F_SSE _
 		outp "shr " + aux + COMMA + "16"
 		outp "cvtsi2" + suffix + "xmm7" + COMMA + aux
 
-		hPrepOperand( tempVreg, src )
-		outp "mul" + suffix + "xmm7" + COMMA + src
+		hPrepConst( sym, src )
+		outpConst "mul" + suffix + "xmm7" + COMMA + src
 		outp "add" + suffix + dst + COMMA + "xmm7"
 		if( isfree = FALSE ) then
 			hPOP aux
@@ -1774,7 +1770,6 @@ private sub _emitNEGF_SSE _
 	dim as string dst, src
 	dim as integer ddsize
 	dim as FBSYMBOL ptr sym
-	dim as IRVREG ptr tempVreg
 
 	ddsize = typeGetSize( dvreg->dtype )
 	hPrepOperand( dvreg, dst )
@@ -1793,19 +1788,17 @@ private sub _emitNEGF_SSE _
 
 	if( ddsize > 4 ) then
 		sym = symbAllocIntConst(&h8000000000000000, FB_DATATYPE_ULONGINT)
-		tempVreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, sym, symbGetOfs( sym ) )
 	else
 		sym = symbAllocIntConst(&h80000000, FB_DATATYPE_UINT)
-		tempVreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym, symbGetOfs( sym ) )
 	end if
 	sym->var_.align = 16
 
-	hPrepOperand( tempVreg, src, FB_DATATYPE_XMMWORD )
+	hPrepConst( sym, src, FB_DATATYPE_XMMWORD )
 
 	if( ddsize > 4 ) then
-		outp "xorpd " + dst + COMMA + src
+		outpConst "xorpd " + dst + COMMA + src
 	else
-		outp "xorps " + dst + COMMA + src
+		outpConst "xorps " + dst + COMMA + src
 	end if
 
 end sub
@@ -1857,7 +1850,6 @@ private sub _emitABSF_SSE _
 	dim as string dst, src
 	dim as integer ddsize
 	dim as FBSYMBOL ptr sym
-	dim as IRVREG ptr tempVreg
 
 	ddsize = typeGetSize( dvreg->dtype )
 	hPrepOperand( dvreg, dst )
@@ -1876,19 +1868,17 @@ private sub _emitABSF_SSE _
 
 	if( ddsize > 4 ) then
 		sym = symbAllocIntConst(&h7FFFFFFFFFFFFFFF, FB_DATATYPE_ULONGINT)
-		tempVreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, sym, symbGetOfs( sym ) )
 	else
 		sym = symbAllocIntConst(&h7FFFFFFF, FB_DATATYPE_UINT)
-		tempVreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym, symbGetOfs( sym ) )
 	end if
 	sym->var_.align = 16
 
-	hPrepOperand( tempVreg, src, FB_DATATYPE_XMMWORD )
+	hPrepConst( sym, src, FB_DATATYPE_XMMWORD )
 
 	if( ddsize > 4 ) then
-		outp "andpd " + dst + COMMA + src
+		outpConst "andpd " + dst + COMMA + src
 	else
-		outp "andps " + dst + COMMA + src
+		outpConst "andps " + dst + COMMA + src
 	end if
 
 end sub
@@ -1903,7 +1893,6 @@ private sub _emitSGNF_SSE _
 
 	dim as string dst, src
 	dim as FBSYMBOL ptr sym
-	dim as IRVREG ptr tempVreg
 	dim as integer ddsize
 
 	ddsize = typeGetSize( dvreg->dtype )
@@ -1927,15 +1916,13 @@ private sub _emitSGNF_SSE _
 
 		sym = symbAllocIntConst(&h7FFFFFFFFFFFFFFF, FB_DATATYPE_ULONGINT)
 		sym->var_.align = 16
-		tempVreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, sym, symbGetOfs( sym ) )
-		hPrepOperand( tempVreg, src, FB_DATATYPE_XMMWORD )
-		outp "orpd " + dst + COMMA + src
+		hPrepConst( sym, src, FB_DATATYPE_XMMWORD )
+		outpConst "orpd " + dst + COMMA + src
 
 		sym = symbAllocIntConst(&hBFF0000000000000, FB_DATATYPE_ULONGINT)
 		sym->var_.align = 16
-		tempVreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, sym, symbGetOfs( sym ) )
-		hPrepOperand( tempVreg, src, FB_DATATYPE_XMMWORD )
-		outp "andpd xmm7" + COMMA + src
+		hPrepConst( sym, src, FB_DATATYPE_XMMWORD )
+		outpConst "andpd xmm7" + COMMA + src
 
 		outp "andpd " + dst + COMMA + "xmm7"
 	else
@@ -1944,15 +1931,13 @@ private sub _emitSGNF_SSE _
 
 		sym = symbAllocIntConst(&h7FFFFFFF, FB_DATATYPE_UINT)
 		sym->var_.align = 16
-		tempVreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym, symbGetOfs( sym ) )
-		hPrepOperand( tempVreg, src, FB_DATATYPE_XMMWORD )
-		outp "orps " + dst + COMMA + src        '' set bits 31-0, sign is unchanged"
+		hPrepConst( sym, src, FB_DATATYPE_XMMWORD )
+		outpConst "orps " + dst + COMMA + src        '' set bits 31-0, sign is unchanged"
 
 		sym = symbAllocIntConst(&hBF800000, FB_DATATYPE_UINT)
 		sym->var_.align = 16
-		tempVreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym, symbGetOfs( sym ) )
-		hPrepOperand( tempVreg, src, FB_DATATYPE_XMMWORD )
-		outp "andps xmm7" + COMMA + src         '' load -1.0f, kill if == 0.0f"
+		hPrepConst( sym, src, FB_DATATYPE_XMMWORD )
+		outpConst "andps xmm7" + COMMA + src         '' load -1.0f, kill if == 0.0f"
 
 		outp "andps " + dst + COMMA + "xmm7"    '' get +/-1.0f or 0.0f"
 	end if
@@ -1969,8 +1954,6 @@ private sub hSINCOS_FAST_SSE _
 	dim as string dst, src, regName(2)
 	dim as FBSYMBOL ptr sym_invSignBitMask, sym_one, sym_piOverTwo, sym_twoOverPI
 	dim as FBSYMBOL ptr sym_sin_c0, sym_sin_c1, sym_sin_c2, sym_sin_c3
-	dim as IRVREG ptr vReg_invSignBitMask, vReg_one, vReg_piOverTwo, vReg_twoOverPI
-	dim as IRVREG ptr vReg_sin_c0, vReg_sin_c1, vReg_sin_c2, vReg_sin_c3
 
 	hPrepOperand( dvreg, dst )
 
@@ -2028,35 +2011,27 @@ private sub hSINCOS_FAST_SSE _
 
 	sym_invSignBitMask = symbAllocIntConst(&h7FFFFFFF, FB_DATATYPE_UINT)
 	sym_invSignBitMask->var_.align = 16
-	vReg_invSignBitMask = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_invSignBitMask, symbGetOfs( sym_invSignBitMask ) )
 
 	sym_piOverTwo = symbAllocIntConst(&h3FC90FDB, FB_DATATYPE_UINT)
 	sym_piOverTwo->var_.align = 16
-	vReg_piOverTwo = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_piOverTwo, symbGetOfs( sym_piOverTwo ) )
 
 	sym_twoOverPI = symbAllocIntConst(&h3F22F983, FB_DATATYPE_UINT)
 	sym_twoOverPI->var_.align = 16
-	vReg_twoOverPI = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_twoOverPI, symbGetOfs( sym_twoOverPI ) )
 
 	sym_one = symbAllocIntConst(&h3F800000, FB_DATATYPE_UINT)
 	sym_one->var_.align = 16
-	vReg_one = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_one, symbGetOfs( sym_one ) )
 
 	sym_sin_c0 = symbAllocIntConst(&h3FC90FDB, FB_DATATYPE_UINT)
 	sym_sin_c0->var_.align = 16
-	vReg_sin_c0 = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_sin_c0, symbGetOfs( sym_sin_c0 ) )
 
 	sym_sin_c1 = symbAllocIntConst(&hBF255DE7, FB_DATATYPE_UINT)
 	sym_sin_c1->var_.align = 16
-	vReg_sin_c1 = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_sin_c1, symbGetOfs( sym_sin_c1 ) )
 
 	sym_sin_c2 = symbAllocIntConst(&h3DA335E3, FB_DATATYPE_UINT)
 	sym_sin_c2->var_.align = 16
-	vReg_sin_c2 = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_sin_c2, symbGetOfs( sym_sin_c2 ) )
 
 	sym_sin_c3 = symbAllocIntConst(&hBB996966, FB_DATATYPE_UINT)
 	sym_sin_c3->var_.align = 16
-	vReg_sin_c3 = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym_sin_c3, symbGetOfs( sym_sin_c3 ) )
 
 	hPrepOperand( dvreg, dst )
 
@@ -2082,27 +2057,27 @@ private sub hSINCOS_FAST_SSE _
 if( iscos = FALSE ) then
 	outp "movss [esp]" + COMMA + dst
 
-	hPrepOperand( vReg_twoOverPI, src )
-	outp "mulss " + dst + COMMA + src
+	hPrepConst( sym_twoOverPI, src )
+	outpConst "mulss " + dst + COMMA + src
 
 	outp "and       dword ptr [esp], 0x80000000"
 end if
 
-	hPrepOperand( vReg_invSignBitMask, src, FB_DATATYPE_XMMWORD )
-	outp "andps " + dst + COMMA + src
+	hPrepConst( sym_invSignBitMask, src, FB_DATATYPE_XMMWORD )
+	outpConst "andps " + dst + COMMA + src
 
 if( iscos = TRUE ) then
-	hPrepOperand( vReg_piOverTwo, src )
-	outp "addss " + dst + COMMA + src
+	hPrepConst( sym_piOverTwo, src )
+	outpConst "addss " + dst + COMMA + src
 
-	hPrepOperand( vReg_twoOverPI, src )
-	outp "mulss " + dst + COMMA + src
+	hPrepConst( sym_twoOverPI, src )
+	outpConst "mulss " + dst + COMMA + src
 end if
 
 	outp "cvttss2si " + regName(0) + COMMA + dst
 
-	hPrepOperand( vReg_one, src )
-	outp "movss xmm7" + COMMA + src
+	hPrepConst( sym_one, src )
+	outpConst "movss xmm7" + COMMA + src
 	outp "mov       " + regName(1) + COMMA + regName(0)
 	outp "cvtsi2ss  " + regName(2) + COMMA + regName(0)
 	outp "shl       " + regName(1) + COMMA + "30"
@@ -2128,21 +2103,21 @@ end if
 
 	outp "movss " + regName(2) + COMMA + "xmm7"
 
-	hPrepOperand( vReg_sin_c3, src )
-	outp "mulss xmm7" + COMMA + src
+	hPrepConst( sym_sin_c3, src )
+	outpConst "mulss xmm7" + COMMA + src
 
-	hPrepOperand( vReg_sin_c2, src )
-	outp "addss xmm7" + COMMA + src
+	hPrepConst( sym_sin_c2, src )
+	outpConst "addss xmm7" + COMMA + src
 	outp "mulss xmm7" + COMMA + regName(2)
 
 	outp "movd      " + dst + COMMA + regName(1)
 
-	hPrepOperand( vReg_sin_c1, src )
-	outp "addss xmm7" + COMMA + src
+	hPrepConst( sym_sin_c1, src )
+	outpConst "addss xmm7" + COMMA + src
 	outp "mulss xmm7" + COMMA + regName(2)
 
-	hPrepOperand( vReg_sin_c0, src )
-	outp "addss xmm7" + COMMA + src
+	hPrepConst( sym_sin_c0, src )
+	outpConst "addss xmm7" + COMMA + src
 	outp "mulss " + dst + COMMA + "xmm7"
 
 	stackPointer = 4
@@ -2663,22 +2638,19 @@ private sub _emitFLOOR_SSE _
 	dim as string dst, neg1, suffix
 	dim as integer ddsize
 	dim as FBSYMBOL ptr sym
-	dim as IRVREG ptr vreg
 
 	ddsize = typeGetSize( dvreg->dtype )
 	if( ddsize > 4 ) then
 		sym = symbAllocIntConst(&hBFF0000000000000, FB_DATATYPE_ULONGINT)
-		vreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, sym, symbGetOfs( sym ) )
 		suffix = "d "
 	else
 		sym = symbAllocIntConst(&hBF800000, FB_DATATYPE_UINT)
-		vreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, sym, symbGetOfs( sym ) )
 		suffix = "s "
 	end if
 	sym->var_.align = 16
 
 	hPrepOperand( dvreg, dst )
-	hPrepOperand( vreg, neg1, FB_DATATYPE_XMMWORD )
+	hPrepConst( sym, neg1, FB_DATATYPE_XMMWORD )
 
 	outp "sub esp, 8"
 
@@ -2707,7 +2679,7 @@ private sub _emitFLOOR_SSE _
 	outp "xorp" + suffix + dst + COMMA + dst
 	outp "subs" + suffix + "xmm7" + COMMA + "[esp]" '' f - round(f)
 	outp "cmpnles" + suffix + dst + COMMA + "xmm7"  '' 0 > f - round(f) ? 1 : 0
-	outp "andp" + suffix + dst + COMMA + neg1       '' F > I ? -1.0 : 0.0
+	outpConst "andp" + suffix + dst + COMMA + neg1       '' F > I ? -1.0 : 0.0
 	outp "adds" + suffix + dst + COMMA + "[esp]"
 
 	outp "add esp, 8"
@@ -2727,23 +2699,18 @@ private sub _emitFIX_SSE _
 	dim as string dst, suffix, absval, neg1
 	dim as integer ddsize
 	dim as FBSYMBOL ptr neg1_sym, absval_sym
-	dim as IRVREG ptr neg1_vreg, absval_vreg
 
 	ddsize = typeGetSize( dvreg->dtype )
 	if( ddsize > 4 ) then
 		neg1_sym = symbAllocIntConst(&hBFF0000000000000, FB_DATATYPE_ULONGINT)
-		neg1_vreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, neg1_sym, symbGetOfs( neg1_sym ) )
 
 		absval_sym = symbAllocIntConst(&h8000000000000000, FB_DATATYPE_ULONGINT)
-		absval_vreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, absval_sym, symbGetOfs( absval_sym ) )
 
 		suffix = "d "
 	else
 		neg1_sym = symbAllocIntConst(&hBF800000, FB_DATATYPE_UINT)
-		neg1_vreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, neg1_sym, symbGetOfs( neg1_sym ) )
 
 		absval_sym = symbAllocIntConst(&h80000000, FB_DATATYPE_UINT)
-		absval_vreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, absval_sym, symbGetOfs( absval_sym ) )
 
 		suffix = "s "
 	end if
@@ -2752,8 +2719,8 @@ private sub _emitFIX_SSE _
 	absval_sym->var_.align = 16
 
 	hPrepOperand( dvreg, dst )
-	hPrepOperand( neg1_vreg, neg1, FB_DATATYPE_XMMWORD )
-	hPrepOperand( absval_vreg, absval, FB_DATATYPE_XMMWORD )
+	hPrepConst( neg1_sym, neg1, FB_DATATYPE_XMMWORD )
+	hPrepConst( absval_sym, absval, FB_DATATYPE_XMMWORD )
 
 	outp "sub esp" + COMMA + str( ddsize + 8 )
 
@@ -2785,11 +2752,11 @@ private sub _emitFIX_SSE _
 	outp "fistp qword ptr [esp]"
 	outp "cmpnles" + suffix + "xmm7" + COMMA + dst          '' f < 0 ? 1 : 0
 	outp "fild qword ptr [esp]"
-	outp "andp" + suffix + "xmm7" + COMMA + absval          '' f < 0 ? -/+ : 0
+	outpConst "andp" + suffix + "xmm7" + COMMA + absval          '' f < 0 ? -/+ : 0
 	outp "fstp " + dtypeTB(dvreg->dtype).mname + " [esp]"       '' round(f)
 	outp "subs" + suffix + dst + COMMA + "[esp]"                '' difference = (f - round(f))
 	outp "xorp" + suffix + dst + COMMA + "xmm7"             '' f < 0 ? -difference : difference
-	outp "xorp" + suffix + "xmm7" + COMMA + neg1                '' f < 0 ? 1.0 : -1.0
+	outpConst "xorp" + suffix + "xmm7" + COMMA + neg1                '' f < 0 ? 1.0 : -1.0
 	'' difference < 0 ? 1 : 0
 	outp "cmplts" + suffix + dst + COMMA + "[esp+8]"
 	outp "andp" + suffix + dst + COMMA + "xmm7"             '' difference < 0 ? +/- 1.0 : 0.0
@@ -2811,23 +2778,18 @@ private sub _emitFRAC_SSE _
 	dim as string dst, suffix, absval, neg1
 	dim as integer ddsize
 	dim as FBSYMBOL ptr neg1_sym, absval_sym
-	dim as IRVREG ptr neg1_vreg, absval_vreg
 
 	ddsize = typeGetSize( dvreg->dtype )
 	if( ddsize > 4 ) then
 		neg1_sym = symbAllocIntConst(&hBFF0000000000000, FB_DATATYPE_ULONGINT)
-		neg1_vreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, neg1_sym, symbGetOfs( neg1_sym ) )
 
 		absval_sym = symbAllocIntConst(&h8000000000000000, FB_DATATYPE_ULONGINT)
-		absval_vreg = irAllocVRVAR( FB_DATATYPE_ULONGINT, NULL, absval_sym, symbGetOfs( absval_sym ) )
 
 		suffix = "d "
 	else
 		neg1_sym = symbAllocIntConst(&hBF800000, FB_DATATYPE_UINT)
-		neg1_vreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, neg1_sym, symbGetOfs( neg1_sym ) )
 
 		absval_sym = symbAllocIntConst(&h80000000, FB_DATATYPE_UINT)
-		absval_vreg = irAllocVRVAR( FB_DATATYPE_UINT, NULL, absval_sym, symbGetOfs( absval_sym ) )
 
 		suffix = "s "
 	end if
@@ -2835,8 +2797,8 @@ private sub _emitFRAC_SSE _
 	absval_sym->var_.align = 16
 
 	hPrepOperand( dvreg, dst )
-	hPrepOperand( neg1_vreg, neg1, FB_DATATYPE_XMMWORD )
-	hPrepOperand( absval_vreg, absval, FB_DATATYPE_XMMWORD )
+	hPrepConst( neg1_sym, neg1, FB_DATATYPE_XMMWORD )
+	hPrepConst( absval_sym, absval, FB_DATATYPE_XMMWORD )
 
 	outp "sub esp" + COMMA + str( ddsize+8 )
 
@@ -2870,11 +2832,11 @@ private sub _emitFRAC_SSE _
 	outp "fistp qword ptr [esp]"
 	outp "cmpnles" + suffix + "xmm7" + COMMA + dst          '' f < 0 ? 1 : 0
 	outp "fild qword ptr [esp]"
-	outp "andp" + suffix + "xmm7" + COMMA + absval          '' f < 0 ? - : +
+	outpConst "andp" + suffix + "xmm7" + COMMA + absval          '' f < 0 ? - : +
 	outp "fstp " + dtypeTB(dvreg->dtype).mname + " [esp]"   '' round(f)
 	outp "subs" + suffix + dst + COMMA + "[esp]"            '' difference = (f - round(f))
 	outp "xorp" + suffix + dst + COMMA + "xmm7"             '' f < 0 ? -difference : difference
-	outp "xorp" + suffix + "xmm7" + COMMA + neg1            '' f < 0 ? 1.0 : -1.0
+	outpConst "xorp" + suffix + "xmm7" + COMMA + neg1            '' f < 0 ? 1.0 : -1.0
 	'' difference < 0 ? 1 : 0
 	outp "cmplts" + suffix + dst + COMMA + "[esp+8]"
 	outp "andp" + suffix + "xmm7" + COMMA + dst             '' difference < 0 ? +/- 1.0 : 0.0

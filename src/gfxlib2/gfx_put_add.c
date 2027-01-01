@@ -4,7 +4,7 @@
 
 extern void fb_hPutOrC(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 #include "x86/fb_gfx_mmx.h"
 extern void fb_hPutOrMMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 extern void fb_hPutAdd2MMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
@@ -86,7 +86,7 @@ void fb_hPutAdd(unsigned char *src, unsigned char *dest, int w, int h, int src_p
 {
 	static PUTTER *all_putters[] = {
 		fb_hPutOrC, fb_hPutAdd2C, NULL, fb_hPutAdd4C,
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		fb_hPutOrMMX, fb_hPutAdd2MMX, NULL, fb_hPutAdd4MMX,
 #endif
 	};
@@ -94,7 +94,7 @@ void fb_hPutAdd(unsigned char *src, unsigned char *dest, int w, int h, int src_p
 	FB_GFXCTX *context = fb_hGetContext();
 	
 	if (!context->putter[PUT_MODE_ADD]) {
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		if (__fb_gfx->flags & X86_MMX_ENABLED)
 			context->putter[PUT_MODE_ADD] = &all_putters[4];
 		else

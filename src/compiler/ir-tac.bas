@@ -1009,6 +1009,56 @@ private function _allocVrImmF _
 	function = vr
 end function
 
+declare function _allocVrPtr _
+	( _
+		byval dtype as integer, _
+		byval subtype as FBSYMBOL ptr, _
+		byval ofs as longint, _
+		byval vidx as IRVREG ptr _
+	) as IRVREG ptr
+
+'' PIC: memory operands can't contain the absolute address of a global symbol
+private function hNeedsPicAddr( byval sym as FBSYMBOL ptr ) as integer
+	if( (fbGetOption( FB_COMPOPT_PIC ) = FALSE) or (sym = NULL) ) then
+		return FALSE
+	end if
+
+	if( symbIsVar( sym ) ) then
+		function = (symbGetAttrib( sym ) and _
+			(FB_SYMBATTRIB_COMMON or FB_SYMBATTRIB_PUBLIC or _
+			 FB_SYMBATTRIB_EXTERN or FB_SYMBATTRIB_STATIC or _
+			 FB_SYMBATTRIB_SHARED)) <> 0
+	else
+		'' procedure or label
+		function = TRUE
+	end if
+end function
+
+'' PIC: load the address of a global symbol (+ index) into a register
+private function hLoadPicAddr _
+	( _
+		byval dtype as integer, _
+		byval subtype as FBSYMBOL ptr, _
+		byval symbol as FBSYMBOL ptr, _
+		byval ofs as longint, _
+		byval mult as integer, _
+		byval vidx as IRVREG ptr _
+	) as IRVREG ptr
+
+	dim as IRVREG ptr v1 = any, vr = any
+
+	v1 = hNewVR( FB_DATATYPE_UINT, NULL, iif( vidx, IR_VREGTYPE_IDX, IR_VREGTYPE_VAR ) )
+	v1->sym = symbol
+	v1->ofs = ofs
+	v1->mult = mult
+	v1->vidx = vidx
+
+	vr = _allocVreg( dtype, subtype )
+	_emit( AST_OP_ADDROF, v1, NULL, vr )
+
+	function = vr
+end function
+
 '':::::
 private function _allocVrVar _
 	( _
@@ -1021,6 +1071,11 @@ private function _allocVrVar _
 	dim as IRVREG ptr vr = any, va = any
 
 	assert( symbol )
+
+	if( hNeedsPicAddr( symbol ) ) then
+		return _allocVrPtr( dtype, subtype, 0, _
+			hLoadPicAddr( typeAddrOf( FB_DATATYPE_VOID ), NULL, symbol, ofs, 0, NULL ) )
+	end if
 
 	dtype = typeGetDtAndPtrOnly( dtype )
 
@@ -1052,6 +1107,11 @@ private function _allocVrIdx _
 	) as IRVREG ptr
 
 	dim as IRVREG ptr vr = any, va = any
+
+	if( hNeedsPicAddr( symbol ) ) then
+		return _allocVrPtr( dtype, subtype, 0, _
+			hLoadPicAddr( typeAddrOf( FB_DATATYPE_VOID ), NULL, symbol, ofs, mult, vidx ) )
+	end if
 
 	dtype = typeGetDtAndPtrOnly( dtype )
 
@@ -1113,6 +1173,10 @@ private function _allocVrOfs _
 	) as IRVREG ptr
 
 	dim as IRVREG ptr vr = any
+
+	if( hNeedsPicAddr( symbol ) ) then
+		return hLoadPicAddr( dtype, subtype, symbol, ofs, 0, NULL )
+	end if
 
 	dtype = typeGetDtAndPtrOnly( dtype )
 

@@ -2,7 +2,7 @@
 
 #include "fb_gfx.h"
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 #include "x86/fb_gfx_mmx.h"
 extern void fb_hPutTrans1MMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 extern void fb_hPutTrans2MMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
@@ -76,7 +76,7 @@ void fb_hPutTrans(unsigned char *src, unsigned char *dest, int w, int h, int src
 {
 	static PUTTER *all_putters[] = {
 		fb_hPutTrans1C, fb_hPutTrans2C, NULL, fb_hPutTrans4C,
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		fb_hPutTrans1MMX, fb_hPutTrans2MMX, NULL, fb_hPutTrans4MMX,
 #endif
 	};
@@ -84,7 +84,7 @@ void fb_hPutTrans(unsigned char *src, unsigned char *dest, int w, int h, int src
 	FB_GFXCTX *context = fb_hGetContext();
 	
 	if (!context->putter[PUT_MODE_TRANS]) {
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		if (__fb_gfx->flags & X86_MMX_ENABLED)
 			context->putter[PUT_MODE_TRANS] = &all_putters[4];
 		else

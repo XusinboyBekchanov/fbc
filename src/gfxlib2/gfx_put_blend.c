@@ -5,7 +5,7 @@
 extern void fb_hPutTrans1C(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 extern void fb_hPutTrans(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 #include "x86/fb_gfx_mmx.h"
 extern void fb_hPutTrans1MMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 extern void fb_hPutBlend2MMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
@@ -99,7 +99,7 @@ void fb_hPutBlend(unsigned char *src, unsigned char *dest, int w, int h, int src
 {
 	static PUTTER *all_putters[] = {
 		fb_hPutTrans1C, fb_hPutBlend2C, NULL, fb_hPutBlend4C,
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		fb_hPutTrans1MMX, fb_hPutBlend2MMX, NULL, fb_hPutBlend4MMX,
 #endif
 	};
@@ -113,7 +113,7 @@ void fb_hPutBlend(unsigned char *src, unsigned char *dest, int w, int h, int src
 	context = fb_hGetContext();
 	
 	if (!context->putter[PUT_MODE_BLEND]) {
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		if (__fb_gfx->flags & X86_MMX_ENABLED)
 			context->putter[PUT_MODE_BLEND] = &all_putters[4];
 		else

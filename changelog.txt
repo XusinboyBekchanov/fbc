@@ -58,7 +58,7 @@ Version 1.20.0
 - Add "-arch armv5te" cpu type option, and several arch aliases: x86 (for 686), armeabi and armv5 (for armv5te), armeabi-v7a, armv7 and armv7a (for armv7-a)
 - Android support. Commandline executables and shared/static libraries only; gfxlib (graphical/audio commands) and also console commands like "color" are not supported, nor does the android libc support locales for string<->wstring conversion. THREADCALL is also not enabled. The default target abi is armeabi; use arch=x86, arch=armv7a, or arch=aarch64 to target a different abi.
 - "-fpu neon" option for ARM archs (passed through to gcc).
-- -pic option (position-independent code) is now allowed on x86 (where it forces -gen gcc) and when building executables (in which case it passes -pie option to ld to produce position independent executables)
+- -pic option (position-independent code) is now allowed on x86 and when building executables (in which case it passes -pie option to ld to produce position independent executables)
 - fbc: add '-sysroot <path>' command line option to specify the sysroot, needed by some cross-compiling toolchains
 - fbc: in fbc standalone version query gcc for library names when targetting android or -sysroot was passed explicitly to fbc
 - clang backend: (WIP) add support for '-gen clang'.  Use the ir-hlc for code generation, invoke 'clang' for compiling.
@@ -88,6 +88,7 @@ Version 1.20.0
 - gas64: darwin-x86_64 (Mach-O, the assembler of clang): __DATA sections, __mod_init_func/__mod_term_func for the constructors/destructors (Mach-O has no priorities, they run in the order of the modules), .balign, power-of-two alignment of .comm/.lcomm, the underscore prefix of the C functions, no @PLT, the System V ABI (UDT results in registers like linux), 8/16-bit arguments extended to 32 bits (clang's callees expect it), inline asm '[var]' and 'offset sym[rip]' written for clang, extern variables (of dylibs, e.g. __stdoutp of libSystem) accessed through the GOT since Mach-O has no copy relocations; '-gen gas64' keeps the intel syntax on darwin
 - fbc: aarch64 assembler backend: '-gen gas64' (or '-gen gasarm64') works for linux, android, *bsd, darwin and windows on aarch64, no C compiler is needed (ir-gasarm64.bas: virtual registers with a linear scan register allocator, AAPCS64 ABI and the differences of Apple). __FB_BACKEND__ is "gasarm64". '-gen gcc' stays the default backend for aarch64
 - fbc, rtlib, gfxlib2: windows arm64 ('-target win32-aarch64', libraries in lib/win32-aarch64) with the tools and libraries of LLVM-MinGW: variable arguments and __chkstk of the windows ABI, .seh_* unwind information, resources with windres, CONTEXT of arm64 in windows.bi. 'make rtlib gfxlib2 mingw-libs ENABLE_STANDALONE=1 TARGET=aarch64-w64-mingw32 CC=aarch64-w64-mingw32-clang' builds the libraries
+- gas: -pic for 32-bit x86 (linux, android, *bsd, solaris): shared libraries without text relocations and position independent executables (-pie); -pic no longer forces -gen gcc, except by default on android
 
 [fixed]
 - github #410: give consistent floating point comparisons results involving NaNs.
@@ -135,6 +136,7 @@ Version 1.20.0
 - fbc: darwin: no crt objects and no libgcc are linked, the startup code and the runtime of clang are in libSystem
 - gas: LONGINT expressions with array elements or pointers could overwrite the index register when all registers were in use (wrong results or crashes)
 - gas: NOT of a SINGLE/DOUBLE relation gave the result of the relation itself when it was stored from ESI or EDI
+- makefile, gfxlib2: linux-x86: libfbgfxpic.a and libfbgfxmtpic.a had undefined references to the MMX routines, they use the C versions now
 - gas/gas64: IF/WHILE/UNTIL with SHL or SHR as the whole condition took the wrong branch when the shift count was 0
 - fbc: darwin: -dll links with -dylib -install_name and -export with -export_dynamic of the ld of Apple
 - gas64: the internal symbols $mxcsr, $sse41 and $sse41_test are named fb_gas64_mxcsr, fb_gas64_sse41 and fb_gas64_sse41_test ($ starts an immediate value for the assembler of clang)

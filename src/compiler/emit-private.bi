@@ -53,6 +53,15 @@ declare sub hPrepOperand64 _
 	)
 
 
+declare sub hPrepConst _
+	( _
+		byval sym as FBSYMBOL ptr, _
+		byref operand as string, _
+		byval dtype as integer = FB_DATATYPE_INVALID _
+	)
+
+declare sub outpConst( byref ln as string )
+
 declare sub hPUSH _
 	( _
 		byval rname as zstring ptr _

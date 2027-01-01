@@ -1037,6 +1037,201 @@ end sub
 
 '':::::
 '' Amount to decrement esp
+''
+'' Position-independent code (-pic, ELF only)
+''
+'' Every procedure that needs it stores the address of the GOT in a stack slot
+'' when it is entered (naked procedures don't have a frame and calculate the
+'' address each time). No register is reserved for it, so inline asm can use all
+'' the registers as usual.
+''
+'' The IR accesses global symbols only through registers and lets ADDROF load
+'' their addresses, so only ADDROF and CALL have to deal with the GOT here.
+''
+
+type PICCTX
+	gotofs      as integer  '' ebp offset of the GOT address (0 = not available)
+	thunks      as integer  '' used __x86.get_pc_thunk.* (bit mask)
+end type
+
+dim shared pic as PICCTX
+
+'' Can the symbol be in (or be replaced by) another module or library?
+'' Then its address must be taken from the GOT.
+private function hIsPicExternal( byval sym as FBSYMBOL ptr ) as integer
+	if( symbIsLabel( sym ) ) then
+		function = FALSE
+	elseif( symbIsProc( sym ) ) then
+		function = (symbIsPrivate( sym ) = FALSE)
+	else
+		function = (symbGetAttrib( sym ) and _
+			(FB_SYMBATTRIB_COMMON or FB_SYMBATTRIB_PUBLIC or FB_SYMBATTRIB_EXTERN)) <> 0
+	end if
+end function
+
+'' Is it an access to a global symbol?
+private function hIsPicSymbol( byval vreg as IRVREG ptr ) as integer
+	dim as FBSYMBOL ptr sym = vreg->sym
+	if( sym = NULL ) then
+		function = FALSE
+	elseif( symbIsVar( sym ) ) then
+		function = (symbGetAttrib( sym ) and _
+			(FB_SYMBATTRIB_COMMON or FB_SYMBATTRIB_PUBLIC or _
+			 FB_SYMBATTRIB_EXTERN or FB_SYMBATTRIB_STATIC or _
+			 FB_SYMBATTRIB_SHARED)) <> 0
+	else
+		function = TRUE
+	end if
+end function
+
+private function hPicThunkName( byval reg as integer ) as string
+	function = "__x86.get_pc_thunk." + rnameTB(1, reg)
+end function
+
+'' Calculate the address of the GOT
+private sub hPicCalcGot( byval reg as integer )
+	pic.thunks or= 1 shl reg
+	outp( "call " + hPicThunkName( reg ) )
+	outp( "add " + rnameTB(2, reg) + ", offset _GLOBAL_OFFSET_TABLE_" )
+end sub
+
+'' Load the address of the GOT
+private sub hPicLoadGot( byval reg as integer )
+	if( pic.gotofs <> 0 ) then
+		outp( "mov " + rnameTB(2, reg) + ", dword ptr [ebp" + str( pic.gotofs ) + "]" )
+	else
+		hPicCalcGot( reg )
+	end if
+end sub
+
+'' Memory operand of a constant (see outpConst)
+sub hPrepConst( byval sym as FBSYMBOL ptr, byref operand as string, byval dtype as integer )
+	if( dtype = FB_DATATYPE_INVALID ) then
+		dtype = symbGetType( sym )
+	end if
+	operand = dtypeTB(dtype).mname
+	if( fbGetOption( FB_COMPOPT_PIC ) ) then
+		operand += " [eax+" + *symbGetMangledName( sym ) + "@GOTOFF]"
+	else
+		operand += " [" + *symbGetMangledName( sym ) + "]"
+	end if
+end sub
+
+'' Emit an instruction with an operand from hPrepConst(),
+'' it mustn't use eax or esp besides that
+sub outpConst( byref ln as string )
+	if( fbGetOption( FB_COMPOPT_PIC ) ) then
+		hPUSH( "eax" )
+		hPicLoadGot( EMIT_REG_EAX )
+		outp( ln )
+		hPOP( "eax" )
+	else
+		outp( ln )
+	end if
+end sub
+
+'' Load the address of a global symbol
+private sub hPicLoadAddr( byval dvreg as IRVREG ptr, byval svreg as IRVREG ptr )
+	dim as string dst = *hGetRegName( FB_DATATYPE_UINT, dvreg->reg )
+	dim as string sym = *symbGetMangledName( svreg->sym )
+	dim as string idx
+	dim as integer ofs = svreg->ofs
+
+	assert( irIsREG( dvreg ) )
+
+	hPicLoadGot( dvreg->reg )
+
+	if( hIsPicExternal( svreg->sym ) ) then
+		outp( "mov " + dst + ", dword ptr [" + dst + "+" + sym + "@GOT]" )
+		sym = ""
+	else
+		sym = "+" + sym + "@GOTOFF"
+	end if
+
+	if( svreg->vidx ) then
+		assert( svreg->vidx->reg <> dvreg->reg )
+		idx = "+" + *hGetRegName( FB_DATATYPE_UINT, svreg->vidx->reg )
+
+		'' *3, *5 and *9 need another register for the additional index
+		select case svreg->mult
+		case 3, 5, 9
+			outp( "lea " + dst + ", [" + dst + idx + "]" )
+			idx += "*" + str( svreg->mult - 1 )
+		case is > 1
+			idx += "*" + str( svreg->mult )
+		end select
+	end if
+	idx += sym
+	if( ofs > 0 ) then
+		idx += "+" + str( ofs )
+	elseif( ofs < 0 ) then
+		idx += str( ofs )
+	end if
+
+	if( len( idx ) > 0 ) then
+		outp( "lea " + dst + ", [" + dst + idx + "]" )
+	end if
+end sub
+
+'' Does the current procedure use the GOT?
+private function hPicProcNeedsGot( ) as integer
+	dim as EMIT_NODE ptr n = flistGetHead( @emit.nodeTB )
+	while( n )
+		select case n->class
+		case EMIT_NODECLASS_BOP
+			if( n->bop.op = EMIT_OP_ADDROF ) then
+				if( hIsPicSymbol( n->bop.svreg ) ) then
+					return TRUE
+				end if
+			end if
+		case EMIT_NODECLASS_BRC
+			if( n->brc.op = EMIT_OP_CALL ) then
+				if( hIsPicExternal( n->brc.sym ) ) then
+					return TRUE
+				end if
+			end if
+		case EMIT_NODECLASS_UOP
+			'' abs(), sgn(), fix() etc. use constants
+			if( env.clopt.fputype = FB_FPUTYPE_SSE ) then
+				if( typeGetClass( n->uop.dvreg->dtype ) = FB_DATACLASS_FPOINT ) then
+					return TRUE
+				end if
+			end if
+		end select
+		n = flistGetNext( n )
+	wend
+	function = FALSE
+end function
+
+'' Reserve the stack slot for the address of the GOT
+private sub hPicProcBegin( byval proc as FBSYMBOL ptr )
+	pic.gotofs = 0
+	if( symbIsNaked( proc ) = FALSE ) then
+		if( hPicProcNeedsGot( ) ) then
+			proc->proc.ext->stk.localmax += 4
+			pic.gotofs = -proc->proc.ext->stk.localmax
+		end if
+	end if
+end sub
+
+'' The same thunks as those of gcc, the linker keeps only one copy of each
+private sub hPicEmitThunks( )
+	for reg as integer = 0 to EMIT_MAXRNAMES-1
+		if( pic.thunks and (1 shl reg) ) then
+			dim as string thunk = hPicThunkName( reg )
+			outEx( ".section .text." + thunk + ",""axG"",@progbits," + thunk + ",comdat" + NEWLINE )
+			outEx( ".globl " + thunk + NEWLINE )
+			outEx( ".hidden " + thunk + NEWLINE )
+			outEx( ".type " + thunk + ", @function" + NEWLINE )
+			outEx( thunk + ":" + NEWLINE )
+			outp( "mov " + rnameTB(2, reg) + ", dword ptr [esp]" )
+			outp( "ret" )
+		end if
+	next
+	pic.thunks = 0
+end sub
+
+'':::::
 private function hFrameBytesToAlloc _
 	( _
 		byval proc as FBSYMBOL ptr _
@@ -1194,6 +1389,12 @@ private sub hCreateFrame _
 			end if
 		end if
 
+		'' eax doesn't contain any arguments
+		if( pic.gotofs <> 0 ) then
+			hPicCalcGot( EMIT_REG_EAX )
+			outp( "mov dword ptr [ebp" + str( pic.gotofs ) + "], eax" )
+		end if
+
 		if( EMIT_REGISUSED( FB_DATACLASS_INTEGER, EMIT_REG_EBX ) ) then
 			hPUSH( "ebx" )
 		end if
@@ -1324,6 +1525,12 @@ private sub _emitJMPTB _
 	'' ...
 	''
 
+	'' PIC: the addresses are relocated at run time, this can't be done in .text
+	if( fbGetOption( FB_COMPOPT_PIC ) ) then
+		outEx( ".section .data.rel.ro,""aw"",@progbits" + NEWLINE )
+		hALIGN( 4 )
+	end if
+
 	outEx( tb + ":" + NEWLINE )
 
 	var i = 0
@@ -1346,6 +1553,10 @@ private sub _emitJMPTB _
 		value += 1
 	loop
 
+	if( fbGetOption( FB_COMPOPT_PIC ) ) then
+		outEx( ".section .text" + NEWLINE )
+	end if
+
 end sub
 
 '':::::
@@ -1361,7 +1572,13 @@ private sub _emitCALL _
 	dim ostr as string
 
 	ostr = "call "
-	ostr += *symbGetMangledName( label )
+	if( fbGetOption( FB_COMPOPT_PIC ) andalso hIsPicExternal( label ) ) then
+		'' eax doesn't contain any arguments and isn't preserved by calls
+		hPicLoadGot( EMIT_REG_EAX )
+		ostr += "dword ptr [eax+" + *symbGetMangledName( label ) + "@GOT]"
+	else
+		ostr += *symbGetMangledName( label )
+	end if
 	outp( ostr )
 
 	if( bytestopop <> 0 ) then
@@ -6229,6 +6446,11 @@ private sub _emitADDROF _
 	dim as string dst, src
 	dim as string ostr
 
+	if( fbGetOption( FB_COMPOPT_PIC ) andalso hIsPicSymbol( svreg ) ) then
+		hPicLoadAddr( dvreg, svreg )
+		exit sub
+	end if
+
 	hPrepOperand( dvreg, dst )
 	hPrepOperand( svreg, src, , , , FALSE )
 
@@ -7614,6 +7836,8 @@ private sub _close( )
 	''
 	edbgEmitFooter( )
 
+	hPicEmitThunks( )
+
 	'' ELF objects: the stack is not executable (without the note ld warns
 	'' and makes the stack of the whole program executable)
 	if( env.target.options and FB_TARGETOPT_ELF ) then
@@ -7938,6 +8162,9 @@ private sub _procFooter _
 	end if
 
 	'' frame
+	if( fbGetOption( FB_COMPOPT_PIC ) ) then
+		hPicProcBegin( proc )
+	end if
 	hCreateFrame( proc )
 
 	edbgEmitLineFlush( proc, procext->dbg.iniline, proc )
