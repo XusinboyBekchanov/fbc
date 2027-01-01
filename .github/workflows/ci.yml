@@ -568,6 +568,98 @@ jobs:
 
 
   # ===========================================================================
+  # Windows arm64: the libraries and the compiler are cross-compiled with the
+  # x64 fbc of the job above and LLVM-MinGW (-gen gas64, no C compiler for the
+  # BASIC code), then the unit tests run on a real arm64 machine.
+  # The x86_64 package of LLVM-MinGW runs there emulated: the arm64 one only
+  # exists for the UCRT.
+  # ===========================================================================
+  windows-arm64:
+    runs-on: windows-11-arm
+    needs: windows
+    name: "Windows arm64"
+
+    env:
+      LLVM_MINGW: llvm-mingw-20261215-msvcrt-x86_64
+      LLVM_MINGW_TAG: "20261215"
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: false
+          path-type: inherit
+          install: >-
+            make
+            curl
+            unzip
+
+      - name: Download the x64 compiler
+        uses: actions/download-artifact@v7
+        with:
+          name: fbc-win64
+          path: fbc-win64
+
+      - name: Download LLVM-MinGW
+        run: |
+          curl -fsSL --retry 3 -o llvm.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/${LLVM_MINGW_TAG}/${LLVM_MINGW}.zip"
+          unzip -q llvm.zip
+          mv "${LLVM_MINGW}" llvm
+          BIN="$(cygpath -m "$PWD")/llvm/bin"
+          {
+            echo "export PATH=\"$PWD/llvm/bin:\$PATH\""
+            echo "export AS=$BIN/aarch64-w64-mingw32-as.exe"
+            echo "export LD=$BIN/ld.lld.exe"
+            echo "export AR=$BIN/llvm-ar.exe"
+            echo "export GCC=$BIN/aarch64-w64-mingw32-gcc.exe"
+            echo "export DLLTOOL=$BIN/llvm-dlltool.exe"
+            echo "export WINDRES=$BIN/llvm-windres.exe"
+          } > env.sh
+
+      - name: Build rtlib, gfxlib2 and fbc
+        run: |
+          source ./env.sh
+          FLAGS="ENABLE_STANDALONE=1 TARGET=aarch64-w64-mingw32 CC=aarch64-w64-mingw32-clang AR=aarch64-w64-mingw32-ar"
+          make -j$(nproc) rtlib gfxlib2 $FLAGS FBC="fbc-win64/fbc.exe"
+          make mingw-libs $FLAGS FBC="fbc-win64/fbc.exe"
+          cp -r lib/win32-aarch64 fbc-win64/lib/
+          make -j$(nproc) compiler $FLAGS FBC="fbc-win64/fbc.exe -i inc -gen gas64"
+
+      - name: Verify fbc
+        run: |
+          source ./env.sh
+          ./fbc.exe -version
+          ./fbc.exe -print target
+          echo 'print "Hello from arm64 "; __FB_BACKEND__; 1.5' > hello.bas
+          ./fbc.exe -gen gas64 hello.bas
+          ./hello.exe
+
+      - name: Unit tests
+        run: |
+          source ./env.sh
+          cd tests
+          make unit-tests FBC="$(cygpath -m "$PWD/..")/fbc.exe -gen gas64" </dev/null
+
+      - name: Upload compiler package
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          retention-days: ${{ env.ARTIFACT_RETENTION_DAYS }}
+          name: fbc-win32-aarch64
+          path: |
+            fbc.exe
+            lib/win32-aarch64/
+            inc/
+
+  # ===========================================================================
   # Documentation
   # ===========================================================================
   documentation:

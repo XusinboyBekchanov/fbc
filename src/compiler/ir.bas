@@ -18,6 +18,8 @@ sub irInit( )
 		ir.vtbl = irllvm_vtbl
 	case FB_BACKEND_GAS64
 		ir.vtbl = irgas64_vtbl
+	case FB_BACKEND_GASARM64
+		ir.vtbl = irgasarm64_vtbl
 	case else
 		assert( env.clopt.backend = FB_BACKEND_GAS )
 		ir.vtbl = irtac_vtbl

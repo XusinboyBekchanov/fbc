@@ -95,6 +95,27 @@
 		) _
 	 }
 
+	'' Windows arm64: there is no _setjmp(), and without exception frame (the second parameter)
+	'' only the longjmp() of MinGW can be used, see also rtlib/gosub.c
+	dim shared as FB_RTL_PROCDEF funcdata1_winarm64( 0 to ... ) = _
+	{ _
+		/' function fb_SetJmp cdecl( byval buf as any ptr, byval frame as any ptr ) as long '/ _
+		( _
+			@FB_RTL_SETJMP, @"_setjmpex", _
+			FB_DATATYPE_LONG, FB_FUNCMODE_CDECL, _
+			NULL, FB_RTL_OPT_NONE, _
+			2, _
+			{ _
+				( typeAddrOf( FB_DATATYPE_VOID ), FB_PARAMMODE_BYVAL, FALSE ), _
+				( typeAddrOf( FB_DATATYPE_VOID ), FB_PARAMMODE_BYVAL, FALSE ) _
+			} _
+		), _
+		/' EOL '/ _
+		( _
+			NULL _
+		) _
+	 }
+
 	'' Linux/DOS setjmp()
 	dim shared as FB_RTL_PROCDEF funcdata2( 0 to ... ) = _
 	{ _
@@ -123,7 +144,9 @@ sub rtlGosubModInit( )
 		rtlAddIntrinsicProcs( @funcdata(0) )
 
 		if( env.clopt.target = FB_COMPTARGET_WIN32 ) then
-			if( fbIs64bit() ) then
+			if( fbGetCpuFamily( ) = FB_CPUFAMILY_AARCH64 ) then
+				rtlAddIntrinsicProcs( @funcdata1_winarm64(0) )
+			elseif( fbIs64bit() ) then
 				rtlAddIntrinsicProcs( @funcdata1_win64(0) )
 			else
 				rtlAddIntrinsicProcs( @funcdata1_win32(0) )

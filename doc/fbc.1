@@ -100,11 +100,12 @@ Set target FPU
 Add debug info, enable __FB_DEBUG__, and enable asserts
 .TP
 \fB\-gen\fR \fIbackend\fR
-Select code generation backend (gas|gas64|gcc|llvm|clang)
+Select code generation backend (gas|gas64|gasarm64|gcc|llvm|clang)
 .TP
 \fB\-gen clang\fR       Select clang C backend
 \fB\-gen gas\fR     Select GNU gas 32-bit assembler backend
-\fB\-gen gas64\fR       Select GNU gas 64-bit assembler backend
+\fB\-gen gas64\fR       Select GNU gas 64-bit assembler backend (x86_64, aarch64)
+\fB\-gen gasarm64\fR    Same as \-gen gas64, but only for aarch64
 \fB\-gen gcc\fR         Select GNU gcc C backend
 \fB\-gen llvm\fR        Select LLVM backend
 .TP

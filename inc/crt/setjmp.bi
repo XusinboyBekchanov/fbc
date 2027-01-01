@@ -60,13 +60,21 @@
 
 extern "C"
 
-#ifdef __FB_WIN32__
+#if defined( __FB_WIN32__ ) and defined( __FB_64BIT__ ) and defined( __FB_ARM__ )
+'' windows arm64 only has _setjmpex(), without frame the longjmp() of MinGW belongs to it
+declare function _setjmpex (byval as jmp_buf ptr, byval as any ptr) as long
+#define setjmp(buf) _setjmpex(buf, 0)
+#elseif defined( __FB_WIN32__ )
 declare function setjmp alias "_setjmp" (byval as jmp_buf ptr) as long
 #else
 declare function setjmp (byval as jmp_buf ptr) as long
 #endif
 
+#if defined( __FB_WIN32__ ) and defined( __FB_64BIT__ ) and defined( __FB_ARM__ )
+declare sub longjmp alias "__mingw_longjmp" (byval as jmp_buf ptr, byval as long)
+#else
 declare sub longjmp (byval as jmp_buf ptr, byval as long)
+#endif
 
 end extern
 

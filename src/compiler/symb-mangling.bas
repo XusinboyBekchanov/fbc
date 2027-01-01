@@ -792,7 +792,12 @@ private sub hMangleVariable( byval sym as FBSYMBOL ptr )
 		case FB_COMPTARGET_WIN32, FB_COMPTARGET_CYGWIN
 			'' Win32 import? Add same prefix as done by gcc
 			if( symbIsImport( sym ) ) then
-				mangled += "_imp__"
+				'' 32bit: "_" was already added above, or is added by gcc: __imp__name; 64bit: __imp_name
+				if( fbIs64bit( ) ) then
+					mangled += "__imp_"
+				else
+					mangled += "_imp__"
+				end if
 			end if
 		end select
 
@@ -842,7 +847,7 @@ private sub hMangleVariable( byval sym as FBSYMBOL ptr )
 				'' !!! TODO !!! - if backend is gas, then can't mix gcc and gas globals
 
 				select case env.clopt.backend
-				case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GAS64
+				case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GAS64, FB_BACKEND_GASARM64
 					if( ( symbGetAttrib( sym ) and FB_SYMBATTRIB_ASMWARN ) = 0 ) then
 						id += "$"
 					end if
@@ -917,7 +922,7 @@ private sub hMangleVariable( byval sym as FBSYMBOL ptr )
 					'' Use the case-sensitive name saved in the alias
 					id = *sym->id.alias
 				end if
-			case FB_BACKEND_GAS64
+			case FB_BACKEND_GAS64, FB_BACKEND_GASARM64
 				if( symbGetMangling( sym ) = FB_MANGLING_BASIC ) then
 					'' BASIC mangling, use the upper-cased name
 					id = *sym->id.name

@@ -427,6 +427,8 @@ else ifeq ($(TARGET_OS),xbox)
 else ifeq ($(TARGET_OS),win32)
   ifeq ($(TARGET_ARCH),x86_64)
     FBTARGET := win64
+  else ifeq ($(TARGET_ARCH),aarch64)
+    FBTARGET := win32-aarch64
   else
     FBTARGET := win32
   endif
@@ -1372,13 +1374,20 @@ mingwlibs += crtend.o
 mingwlibs += crt2.o
 mingwlibs += dllcrt2.o
 mingwlibs += gcrt2.o
-mingwlibs += libgcc.a
+ifeq ($(TARGET_ARCH),aarch64)
+  # LLVM-MinGW: https://github.com/mstorsjo/llvm-mingw
+  mingwlibs += libclang_rt.builtins-aarch64.a
+  mingwlibs += libunwind.a
+  mingwlibs += libc++.a
+else
+  mingwlibs += libgcc.a
+  mingwlibs += libsupc++.a
+  mingwlibs += libstdc++.a
+  mingwlibs += libgmon.a
+endif
 mingwlibs += libmingw32.a
 mingwlibs += libmingwex.a
 mingwlibs += libmoldname.a
-mingwlibs += libsupc++.a
-mingwlibs += libstdc++.a
-mingwlibs += libgmon.a
 
 winapilibsignore += -e libdelayimp
 winapilibsignore += -e libgcc

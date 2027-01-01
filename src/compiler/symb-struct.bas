@@ -730,7 +730,7 @@ end function
 private function hGetReturnTypeGas64SystemV( byval sym as FBSYMBOL ptr ) as integer
 
 	assert( env.clopt.backend = FB_BACKEND_GAS64 )
-	assert( (env.clopt.target = FB_COMPTARGET_LINUX) or (env.clopt.target = FB_COMPTARGET_FREEBSD) or (env.clopt.target = FB_COMPTARGET_DARWIN) )
+	assert( (env.clopt.target = FB_COMPTARGET_LINUX) or (env.clopt.target = FB_COMPTARGET_FREEBSD) or (env.clopt.target = FB_COMPTARGET_DARWIN) or (env.clopt.target = FB_COMPTARGET_ANDROID) )
 
 	'' Linux gas64 could use 2 registers
 
@@ -804,6 +804,14 @@ private function hGetReturnType( byval sym as FBSYMBOL ptr ) as integer
 	select case env.clopt.backend
 	case FB_BACKEND_GCC, FB_BACKEND_CLANG
 		return FB_DATATYPE_STRUCT
+
+	case FB_BACKEND_GASARM64
+		'' The backend handles structures in registers (up to 16 bytes or up to 4 floats),
+		'' others are returned through a pointer given by the caller (in x8).
+		if( irGasArm64IsReturnedInRegs( sym ) ) then
+			return FB_DATATYPE_STRUCT
+		end if
+		return typeAddrOf( FB_DATATYPE_STRUCT )
 	end select
 
 	'' 64-bit + gas64 + linux?
@@ -811,7 +819,7 @@ private function hGetReturnType( byval sym as FBSYMBOL ptr ) as integer
 		if( env.clopt.backend = FB_BACKEND_GAS64 ) then
 			'' linux 64bit allows structure returned in registers (System V ABI, darwin x86_64 too)
 			'' !!!TODO!!! add to target options
-			if( (env.clopt.target = FB_COMPTARGET_LINUX) or (env.clopt.target = FB_COMPTARGET_FREEBSD) or (env.clopt.target = FB_COMPTARGET_DARWIN) ) then
+			if( (env.clopt.target = FB_COMPTARGET_LINUX) or (env.clopt.target = FB_COMPTARGET_FREEBSD) or (env.clopt.target = FB_COMPTARGET_DARWIN) or (env.clopt.target = FB_COMPTARGET_ANDROID) ) then
 				return hGetReturnTypeGas64SystemV( sym )
 			end if
 		end if

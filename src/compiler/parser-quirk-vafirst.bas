@@ -217,7 +217,7 @@ function cVAFunct() as ASTNODE ptr
 
 	'' C backend? va_* not supported
 	select case env.clopt.backend
-	case FB_BACKEND_GCC, FB_BACKEND_CLANG
+	case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GASARM64
 		errReport( FB_ERRMSG_STMTUNSUPPORTEDINC, TRUE )
 
 		'' error recovery: fake an expr

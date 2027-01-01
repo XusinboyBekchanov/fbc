@@ -866,6 +866,9 @@ private sub hLoadFbctinfFromObj( )
 		case FB_CPUFAMILY_X86_64
 			INFO( "reading x86-64 COFF: " + parser.filename )
 			hLoadFbctinfFromCOFF( &h8664 )
+		case FB_CPUFAMILY_AARCH64
+			INFO( "reading arm64 COFF: " + parser.filename )
+			hLoadFbctinfFromCOFF( &hAA64 )
 		case FB_CPUFAMILY_X86
 			INFO( "reading i386 COFF: " + parser.filename )
 			hLoadFbctinfFromCOFF( &h014C )

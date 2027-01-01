@@ -1,6 +1,12 @@
 /* GOSUB support */
 
 #include "fb.h"
+
+/* Windows arm64: the compiler calls _setjmpex( buf, NULL ), longjmp() of MinGW without SEH belongs to it
+   (the one of the CRT always unwinds the stack up to the frame given to _setjmpex) */
+#if defined HOST_MINGW && defined __aarch64__
+	#define __USE_MINGW_SETJMP_NON_SEH
+#endif
 #include <setjmp.h>
 
 /* slow but easy to manage dynamic GOSUB call-stack */

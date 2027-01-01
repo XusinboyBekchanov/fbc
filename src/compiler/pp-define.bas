@@ -41,7 +41,7 @@ private function isMacroAllowed(byval s as FBSYMBOL ptr) as integer
 	if (pp.skipping = FALSE) then
 		if (s->def.flags and FB_DEFINE_FLAGS_NOGCC) then
 			select case env.clopt.backend
-			case FB_BACKEND_GCC, FB_BACKEND_CLANG
+			case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GASARM64
 				errReport(FB_ERRMSG_STMTUNSUPPORTEDINC)
 				return FALSE
 			end select

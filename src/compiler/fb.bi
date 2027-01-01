@@ -271,6 +271,7 @@ enum FB_BACKEND
 	FB_BACKEND_CLANG
 	FB_BACKEND_LLVM
 	FB_BACKEND_GAS64
+	FB_BACKEND_GASARM64             '' -gen gas64 for aarch64
 
 	FB_BACKENDS
 end enum

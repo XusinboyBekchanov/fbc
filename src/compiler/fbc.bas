@@ -526,7 +526,7 @@ private sub fbcFindBin _
 					elseif( tool = FBCTOOL_LD ) then
 						path = fbcQueryCC( " -print-prog-name=ld" )
 					end if
-				case FB_BACKEND_GAS, FB_BACKEND_GAS64
+				case FB_BACKEND_GAS, FB_BACKEND_GAS64, FB_BACKEND_GASARM64
 					#if defined( __FB_FREEBSD__ )
 						'' gas backend? and we are looking for the linker? and we're hosted freebsd?
 						'' switch to ld.bfd instead...
@@ -715,9 +715,13 @@ private function makeImpLib _
 	end if
 
 	dim as string ln
-	ln += "--def """ + deffile + """"
-	ln += " --dllname """ + hStripPath( fbc.outname ) + """"
-	ln += " --output-lib """ + hStripFilename( fbc.outname ) + "lib" + dllname + ".dll.a"""
+	'' (llvm-dlltool only has the short options)
+	if( fbGetCpuFamily( ) = FB_CPUFAMILY_AARCH64 ) then
+		ln += "-m arm64 "
+	end if
+	ln += "-d """ + deffile + """"
+	ln += " -D """ + hStripPath( fbc.outname ) + """"
+	ln += " -l """ + hStripFilename( fbc.outname ) + "lib" + dllname + ".dll.a"""
 
 	if( fbcRunBin( "creating import library", FBCTOOL_DLLTOOL, ln ) = FALSE ) then
 		exit function
@@ -753,6 +757,24 @@ private function fbcLinkerIsGold( ) as integer
 		ldcmd += " --version"
 		return (instr( hGet1stOutputLineFromCommand( ldcmd ), "GNU gold" ) > 0)
 	end if
+end function
+
+'' Windows arm64: the binutils usually are the ones of LLVM (ld.lld, llvm-dlltool, ...)
+private function fbcTargetIsWinArm64( ) as integer
+	function = (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_WIN32) and _
+	           (fbGetCpuFamily( ) = FB_CPUFAMILY_AARCH64)
+end function
+
+'' The "as" of LLVM-MinGW is clang, and without -c it would link too
+private function fbcAssemblerIsClang( ) as integer
+	static as integer checked = FALSE, result = FALSE
+	if( checked = FALSE ) then
+		checked = TRUE
+		dim as string ascmd
+		fbcFindBin( FBCTOOL_AS, ascmd )
+		result = (instr( hGet1stOutputLineFromCommand( ascmd + " --version" ), "clang" ) > 0)
+	end if
+	function = result
 end function
 
 '' Check whether we're using the gold linker.
@@ -807,6 +829,8 @@ private function hLinkFiles( ) as integer
 			ldcline += "-m i386pe "
 		case FB_CPUFAMILY_X86_64
 			ldcline += "-m i386pep "
+		case FB_CPUFAMILY_AARCH64
+			ldcline += "-m arm64pe "
 		end select
 	case FB_COMPTARGET_LINUX
 		select case( fbGetCpuFamily( ) )
@@ -1084,6 +1108,7 @@ private function hLinkFiles( ) as integer
 			(fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_DARWIN) and _
 			(fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_SOLARIS) and _
 			( fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_JS ) and _
+			(not fbcTargetIsWinArm64( )) and _ '' ld.lld has no -T for windows
 			(not fbcIsUsingGoldLinker( )) ) then
 			ldcline += " -T """ + fbc.libpath + (FB_HOST_PATHDIV + "fbextra.x""")
 		end if
@@ -1302,7 +1327,7 @@ private function hLinkFiles( ) as integer
 	'' much about their order and/or listing them repeatedly. (Not supported by Darwin ld)
 	if ( fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_DARWIN ) then
 		if( fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_JS ) then
-			ldcline += " ""-("""
+			ldcline += iif( fbcTargetIsWinArm64( ), " --start-group", " ""-(""" )
 		end if
 	end if
 
@@ -1340,7 +1365,7 @@ private function hLinkFiles( ) as integer
 	if (fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_DARWIN) then
 		if( fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_JS ) then
 			'' End of lib group
-			ldcline += " ""-)"""
+			ldcline += iif( fbcTargetIsWinArm64( ), " --end-group", " ""-)""" )
 		else
 			ldcline += " -lfb"
 		end if
@@ -2252,6 +2277,8 @@ private sub handleOpt _
 			fbc.backend = FB_BACKEND_LLVM
 		Case "gas64"
 			fbc.backend = FB_BACKEND_GAS64
+		case "gasarm64"
+			fbc.backend = FB_BACKEND_GASARM64
 		case else
 			hFatalInvalidOption( arg, is_source )
 		end select
@@ -3111,10 +3138,31 @@ private sub hCheckArgs()
 		fbSetOption( FB_COMPOPT_BACKEND, fbc.backend )
 	end if
 
+	'' gas64 has an own backend for aarch64
+	if( (fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS64) and _
+	    (fbGetCpuFamily( ) = FB_CPUFAMILY_AARCH64) ) then
+		select case as const( fbGetOption( FB_COMPOPT_TARGET ) )
+		case FB_COMPTARGET_LINUX, FB_COMPTARGET_ANDROID, FB_COMPTARGET_DARWIN, _
+		     FB_COMPTARGET_FREEBSD, FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD, FB_COMPTARGET_WIN32
+			fbSetOption( FB_COMPOPT_BACKEND, FB_BACKEND_GASARM64 )
+		end select
+	end if
+
 	'' 7. Check whether backend supports the target/arch.
 	'' -gen gas with non-x86 arch or with PIC isn't possible.
 	'' -gen gas64 with non-x86_64 or with PIC isn't possible.
-	if( ((fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS) and _
+	'' -gen gasarm64 is only for aarch64, see above.
+	dim as integer badarch = FALSE
+	if( fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GASARM64 ) then
+		select case as const( fbGetOption( FB_COMPOPT_TARGET ) )
+		case FB_COMPTARGET_LINUX, FB_COMPTARGET_ANDROID, FB_COMPTARGET_DARWIN, _
+		     FB_COMPTARGET_FREEBSD, FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD, FB_COMPTARGET_WIN32
+			badarch = (fbGetCpuFamily( ) <> FB_CPUFAMILY_AARCH64)
+		case else
+			badarch = TRUE
+		end select
+	end if
+	if( badarch or ((fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS) and _
 	    (fbGetCpuFamily( ) <> FB_CPUFAMILY_X86)) or _
 	    ((fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS64) and _
 	    (fbGetCpuFamily( ) <> FB_CPUFAMILY_X86_64)) ) then
@@ -3158,7 +3206,8 @@ private sub hCheckArgs()
 	'' probably because Apple as and llvm-mc have horribly broken intel support.
 	if( (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_DARWIN) and _
 		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS) and _
-		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) ) then
+		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) and _
+		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) ) then
 		fbSetOption( FB_COMPOPT_ASMSYNTAX, FB_ASMSYNTAX_ATT )
 	end if
 
@@ -3432,7 +3481,7 @@ private sub hCompileBas _
 		'' was given (because for -gen gas, the FB backend's .asm output is also
 		'' the final .asm which -RR is supposed to preserve).
 		if( (not fbc.keepasm) and _
-			(((fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) ) or _
+			(((fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) ) or _
 			(not fbc.keepfinalasm)) ) then
 			fbcAddTemp( asmfile )
 
@@ -4000,6 +4049,15 @@ private function hAssembleModule( byval module as FBCIOFILE ptr ) as integer
 			assembler = FBCTOOL_NONE
 		case else
 			assembler = FBCTOOL_AS
+			'' clang can do it too, LLVM has no separate assembler for windows arm64
+			if( fbcTargetIsWinArm64( ) ) then
+				dim as string aspath
+				fbcFindBin( FBCTOOL_AS, aspath )
+				if( (fbctoolGetFlags( FBCTOOL_AS, FBCTOOLFLAG_RELYING_ON_SYSTEM ) = FALSE) and _
+				    (hFileExists( aspath ) = FALSE) ) then
+					assembler = FBCTOOL_CLANG
+				end if
+			end if
 		end select
 	end if
 
@@ -4012,6 +4070,9 @@ private function hAssembleModule( byval module as FBCIOFILE ptr ) as integer
 
 	select case assembler
 	case FBCTOOL_CLANG
+		if( fbcTargetIsWinArm64( ) ) then
+			ln += "--target=aarch64-w64-mingw32 "
+		end if
 		ln += "-c "
 	case else
 		select case( fbGetCpuFamily( ) )
@@ -4027,14 +4088,24 @@ private function hAssembleModule( byval module as FBCIOFILE ptr ) as integer
 			else
 				ln += "--64 "
 			endif
+		case FB_CPUFAMILY_AARCH64
+			if (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_DARWIN) then
+				ln += "-arch arm64 "
+			endif
 		end select
 		if( fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_DARWIN ) then
 			ln += "-mmacosx-version-min=" + hDarwinMinVersion( ) + " "
 		end if
+		if( fbcTargetIsWinArm64( ) ) then
+			if( fbcAssemblerIsClang( ) ) then
+				ln += "-c "
+			end if
+		end if
 
 		if( fbGetOption( FB_COMPOPT_DEBUGINFO ) = FALSE ) then
 			if (fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_DARWIN) then
-				if( fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_JS ) then
+				if( (fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_JS) and _
+				    (fbcTargetIsWinArm64( ) = FALSE) ) then
 					ln += "--strip-local-absolute "
 				end if
 			endif
@@ -4067,8 +4138,34 @@ private sub hAssembleModules( )
 	wend
 end sub
 
+private function hRunWindres( byval rc as FBCIOFILE ptr ) as integer
+	'' Note: windres uses gcc -E to preprocess the .rc by default,
+	'' that may not be 100% compatible to GoRC.
+
+	dim as string ln = "--output-format=coff --include-dir=."
+#ifdef ENABLE_STANDALONE
+	'' llvm-windres only knows the target from the name "<target>-windres"
+	if( fbcTargetIsWinArm64( ) ) then
+		ln += " --target=aarch64-w64-mingw32"
+	end if
+#endif
+	ln += " """ + rc->srcfile + """"
+	ln += " """ + *rc->objfile + """"
+
+	function = fbcRunBin( "compiling rc", FBCTOOL_WINDRES, ln )
+end function
+
 private function hAssembleRc( byval rc as FBCIOFILE ptr ) as integer
 #ifdef ENABLE_GORC
+	'' GoRC is only used for x86 and x86_64
+	if( fbcTargetIsWinArm64( ) ) then
+		function = hRunWindres( rc )
+		if( fbc.keepobj = FALSE ) then
+			fbcAddTemp( *rc->objfile )
+		end if
+		exit function
+	end if
+
 	'' Using GoRC for the classical native win32 standalone build
 	'' Note: GoRC /fo doesn't accept anything except *.obj, not even *.o,
 	'' so we need to make it *.obj and then rename it afterwards.
@@ -4116,14 +4213,7 @@ private function hAssembleRc( byval rc as FBCIOFILE ptr ) as integer
 #else
 	'' Using binutils' windres for all other setups (e.g. cross-compiling
 	'' linux -> win32)
-	'' Note: windres uses gcc -E to preprocess the .rc by default,
-	'' that may not be 100% compatible to GoRC.
-
-	dim as string ln = "--output-format=coff --include-dir=."
-	ln += " """ + rc->srcfile + """"
-	ln += " """ + *rc->objfile + """"
-
-	function = fbcRunBin( "compiling rc", FBCTOOL_WINDRES, ln )
+	function = hRunWindres( rc )
 #endif
 
 	'' Clean up the .o if -C wasn't given
@@ -4447,7 +4537,14 @@ private sub hAddDefaultLibs( )
 		'' on Linux); we query gcc/clang for it later in hLinkFiles.
 
 	case FB_COMPTARGET_WIN32
-		fbcAddDefLib( "gcc" )
+		'' LLVM has its own library instead of libgcc
+		if( fbcTargetIsWinArm64( ) andalso _
+		    ((len( fbcFindLibFile( "libgcc.a" ) ) = 0) and _
+		     (len( fbcFindLibFile( "libclang_rt.builtins-aarch64.a" ) ) > 0)) ) then
+			fbcAddDefLib( "clang_rt.builtins-aarch64" )
+		else
+			fbcAddDefLib( "gcc" )
+		end if
 		fbcAddDefLib( "msvcrt" )
 		fbcAddDefLib( "kernel32" )
 		fbcAddDefLib( "user32" )
@@ -4553,7 +4650,8 @@ private sub hPrintOptions( byval verbose as integer )
 
 	if( verbose ) then
 	print "  -gen gas         Select GNU gas 32-bit assembler backend"
-	print "  -gen gas64       Select GNU gas 64-bit assembler backend"
+	print "  -gen gas64       Select GNU gas 64-bit assembler backend (x86_64, aarch64)"
+	print "  -gen gasarm64    Same as -gen gas64, but only for aarch64"
 	print "  -gen gcc         Select GNU gcc C backend"
 	print "  -gen llvm        Select LLVM backend"
 	print "  -gen clang       Select clang C backend"
@@ -4792,7 +4890,8 @@ end sub
 	end if
 
 	if( (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS)  and _
-		fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64 ) then
+		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) and _
+		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) ) then
 		''
 		'' Compile intermediate .c modules produced by -gen gcc
 		''
