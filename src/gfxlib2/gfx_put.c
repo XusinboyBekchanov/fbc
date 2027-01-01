@@ -2,7 +2,7 @@
 
 #include "fb_gfx.h"
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 #include "x86/fb_gfx_mmx.h"
 extern void fb_hPutAlphaMaskMMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 #endif
@@ -14,7 +14,7 @@ static void fb_hPutAlphaMask(unsigned char *src, unsigned char *dest, int w, int
 	unsigned int dc, sc;
 	int x;
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 	if (__fb_gfx->flags & X86_MMX_ENABLED) {
 		fb_hPutAlphaMaskMMX(src, dest, w, h, src_pitch, dest_pitch, alpha, blender, param);
 		return;

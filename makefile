@@ -1001,7 +1001,7 @@ $(LIBFBGFX_S): $(libfbgfxobjdir)/%.o: %.s $(LIBFBGFX_H) | $(libfbgfxobjdir)
 $(libdir)/libfbgfxpic.a: $(LIBFBGFXPIC_C) | $(libdir)
 	$(QUIET_AR)rm -f $@; $(AR) rcs $@ $^
 $(LIBFBGFXPIC_C): $(libfbgfxpicobjdir)/%.o: %.c $(LIBFBGFX_H) | $(libfbgfxpicobjdir)
-	$(QUIET_CC)$(CC) -fPIC $(ALLCFLAGS) -c $< -o $@
+	$(QUIET_CC)$(CC) -fPIC -DENABLE_PIC $(ALLCFLAGS) -c $< -o $@
 
 $(libdir)/libfbgfxmt.a: $(LIBFBGFXMT_C) $(LIBFBGFXMT_S) | $(libdir)
 	$(QUIET_AR)rm -f $@; $(AR) rcs $@ $^
@@ -1013,7 +1013,7 @@ $(LIBFBGFXMT_S): $(libfbgfxmtobjdir)/%.o: %.s $(LIBFBGFX_H) | $(libfbgfxmtobjdir
 $(libdir)/libfbgfxmtpic.a: $(LIBFBGFXMTPIC_C) | $(libdir)
 	$(QUIET_AR)rm -f $@; $(AR) rcs $@ $^
 $(LIBFBGFXMTPIC_C): $(libfbgfxmtpicobjdir)/%.o: %.c $(LIBFBGFX_H) | $(libfbgfxmtpicobjdir)
-	$(QUIET_CC)$(CC) -DENABLE_MT -fPIC $(ALLCFLAGS) -c $< -o $@
+	$(QUIET_CC)$(CC) -DENABLE_MT -fPIC -DENABLE_PIC $(ALLCFLAGS) -c $< -o $@
 
 ################################################################################
 

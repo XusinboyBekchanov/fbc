@@ -298,7 +298,7 @@ static int set_mode
 			}
 		}
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		if (fb_CpuDetect() & 0x800000) {
 			if (!(flags & DRIVER_NO_X86_MMX)) {
 				__fb_gfx->flags |= X86_MMX_ENABLED;

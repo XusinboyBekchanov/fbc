@@ -3038,6 +3038,19 @@ private function fbcGasArmIsSupported( ) as integer
 	end if
 end function
 
+'' Whether -pic can be used. On 32-bit x86 it's optional (except for android).
+private function hTargetSupportsPIC( ) as integer
+	select case as const( fbGetOption( FB_COMPOPT_TARGET ) )
+	case FB_COMPTARGET_LINUX, FB_COMPTARGET_FREEBSD, _
+	     FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD, _
+	     FB_COMPTARGET_DRAGONFLY, FB_COMPTARGET_SOLARIS, _
+	     FB_COMPTARGET_ANDROID
+		function = TRUE
+	case else
+		function = FALSE
+	end select
+end function
+
 private sub hParseArgs( byval argc as integer, byval argv as zstring ptr ptr )
 	fbc.optid = -1
 
@@ -3118,7 +3131,7 @@ private sub hCheckArgs()
 
 	'' Complain if -pic was given in cases where it's not needed/supported
 	if( fbGetOption( FB_COMPOPT_PIC ) ) then
-		if( hTargetNeedsPIC( ) = FALSE ) then
+		if( hTargetSupportsPIC( ) = FALSE ) then
 			errReportEx( FB_ERRMSG_PICNOTSUPPORTEDFORTARGET, "", -1 )
 		end if
 	end if
@@ -3141,9 +3154,9 @@ private sub hCheckArgs()
 		fbSetOption( FB_COMPOPT_BACKEND, FB_BACKEND_GCC )
 	end if
 
-	'' gas doesn't currently support PIC
+	'' android-x86 (always PIC) uses gcc unless -gen gas is given
 	if( (fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS) and _
-	    fbGetOption( FB_COMPOPT_PIC ) ) then
+	    (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_ANDROID) ) then
 		fbSetOption( FB_COMPOPT_BACKEND, FB_BACKEND_GCC )
 	end if
 
@@ -3168,8 +3181,8 @@ private sub hCheckArgs()
 	end if
 
 	'' 7. Check whether backend supports the target/arch.
-	'' -gen gas with non-x86 arch or with PIC isn't possible.
-	'' -gen gas64 with non-x86_64 or with PIC isn't possible.
+	'' -gen gas with non-x86 arch isn't possible.
+	'' -gen gas64 with non-x86_64 isn't possible.
 	'' -gen gasarm64 is only for aarch64, -gen gasarm only for 32-bit arm, see above.
 	dim as integer badarch = FALSE
 	if( fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GASARM64 ) then
@@ -3189,12 +3202,6 @@ private sub hCheckArgs()
 	    ((fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS64) and _
 	    (fbGetCpuFamily( ) <> FB_CPUFAMILY_X86_64)) ) then
 		errReportEx( FB_ERRMSG_GENGASWITHNONX86, fbGetFbcArch( ), -1 )
-		fbcEnd( 1 )
-	end if
-
-	if( (fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS) and _
-	    fbGetOption( FB_COMPOPT_PIC ) ) then
-		errReportEx( FB_ERRMSG_GENGASWITHPIC, "", -1 )
 		fbcEnd( 1 )
 	end if
 
@@ -4705,7 +4712,7 @@ private sub hPrintOptions( byval verbose as integer )
 	print "  -o <file>        Set .o (or -pp .bas) file name for prev/next input file"
 	print "  -O <value>       Optimization level (default: 0)"
 	print "  -p <path>        Add a library search path"
-	print "  -pic             Generate position-independent code (non-x86 Unix shared libs)"
+	print "  -pic             Generate position-independent code (Unix)"
 	print "  -pp              Write out preprocessed input file (.pp.bas) only"
 	print "  -prefix <path>   Set the compiler prefix path"
 	print "  -print host|target  Display host/target system name"

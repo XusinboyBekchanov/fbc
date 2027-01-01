@@ -2,7 +2,7 @@
 
 #include "fb_gfx.h"
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 #include "x86/fb_gfx_mmx.h"
 extern void fb_hPutPSetMMX(unsigned char *src, unsigned char *dest, int w, int h, int src_pitch, int dest_pitch, int alpha, BLENDER *blender, void *param);
 #endif
@@ -22,7 +22,7 @@ void fb_hPutPSet(unsigned char *src, unsigned char *dest, int w, int h, int src_
 {
 	static PUTTER *all_putters[] = {
 		fb_hPutPSetC, fb_hPutPSetC, NULL, fb_hPutPSetC,
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		fb_hPutPSetMMX, fb_hPutPSetMMX, NULL, fb_hPutPSetMMX,
 #endif
 	};
@@ -30,7 +30,7 @@ void fb_hPutPSet(unsigned char *src, unsigned char *dest, int w, int h, int src_
 	FB_GFXCTX *context = fb_hGetContext();
 	
 	if (!context->putter[PUT_MODE_PSET]) {
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 		if (__fb_gfx->flags & X86_MMX_ENABLED)
 			context->putter[PUT_MODE_PSET] = &all_putters[4];
 		else

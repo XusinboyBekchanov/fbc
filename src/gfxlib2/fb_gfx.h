@@ -6,6 +6,12 @@
 #include "../rtlib/fb.h"
 #include "../rtlib/fb_gfx_private.h"
 
+/* The MMX routines in the x86 directory are not position-independent, libfbgfx[mt]pic.a
+   uses the C versions */
+#if defined HOST_X86 && !defined ENABLE_PIC
+	#define ENABLE_X86_MMX
+#endif
+
 #ifdef HOST_DOS
 	/* No OpenGL support on DOS */
 	#define DISABLE_OPENGL

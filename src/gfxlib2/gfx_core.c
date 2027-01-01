@@ -8,7 +8,7 @@ static void (*fb_hPutPixelAlpha)(FB_GFXCTX *ctx, int x, int y, unsigned int colo
 static void *(*fb_hPixelSetAlpha)(void *dest, int color, size_t size);
 static unsigned int (*fb_hGetPixel)(struct FB_GFXCTX *ctx, int x, int y);
 
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 extern void *fb_hPixelSet2MMX(void *dest, int color, size_t size);
 extern void *fb_hPixelSet4MMX(void *dest, int color, size_t size);
 extern void *fb_hPixelSetAlpha4MMX(void *dest, int color, size_t size);
@@ -289,7 +289,7 @@ static void *fb_hPixelCpy4(void *dest, const void *src, size_t size)
 /* Caller is expected to hold FB_GRAPHICS_LOCK() */
 void fb_hSetupFuncs(int bpp)
 {
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 	if (__fb_gfx->flags & X86_MMX_ENABLED) {
 		fb_hMemCpy = fb_hMemCpyMMX;
 		fb_hMemSet = fb_hMemSetMMX;
@@ -297,7 +297,7 @@ void fb_hSetupFuncs(int bpp)
 #endif
 		fb_hMemCpy = memcpy;
 		fb_hMemSet = memset;
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 	}
 #endif
 	switch (bpp) {
@@ -311,7 +311,7 @@ void fb_hSetupFuncs(int bpp)
 		case 2:
 			fb_hPutPixelSolid = fb_hPutPixelAlpha = fb_hPutPixel2;
 			fb_hGetPixel = fb_hGetPixel2;
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 			if (__fb_gfx->flags & X86_MMX_ENABLED)
 				fb_hPixelSetSolid = fb_hPixelSetAlpha = fb_hPixelSet2MMX;
 			else
@@ -323,7 +323,7 @@ void fb_hSetupFuncs(int bpp)
 		default:
 			fb_hPutPixelSolid = fb_hPutPixel4;
 			fb_hGetPixel = fb_hGetPixel4;
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 			if (__fb_gfx->flags & X86_MMX_ENABLED)
 				fb_hPixelSetSolid = fb_hPixelSet4MMX;
 			else
@@ -331,7 +331,7 @@ void fb_hSetupFuncs(int bpp)
 				fb_hPixelSetSolid = fb_hPixelSet4;
 			fb_hPixelCpy = fb_hPixelCpy4;
 			if (__fb_gfx->flags & ALPHA_PRIMITIVES) {
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 				if (__fb_gfx->flags & X86_MMX_ENABLED) {
 					fb_hPutPixelAlpha = fb_hPutPixelAlpha4MMX;
 					fb_hPixelSetAlpha = fb_hPixelSetAlpha4MMX;
@@ -339,7 +339,7 @@ void fb_hSetupFuncs(int bpp)
 #endif
 					fb_hPutPixelAlpha = fb_hPutPixelAlpha4;
 					fb_hPixelSetAlpha = fb_hPixelSetAlpha4;
-#ifdef HOST_X86
+#ifdef ENABLE_X86_MMX
 				}
 #endif
 			} else {
