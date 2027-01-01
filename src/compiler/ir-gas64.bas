@@ -2401,11 +2401,16 @@ end sub
 '' So they are at the same place in both branches and after them, also with nested iif()
 ''===========================================================================
 private sub reg_spillbeforejump( )
+	''the register of a null pointer check (see jmpreg) is only known for the next two instructions: cmp / je / jmp reg
+	''the ones added here between them don't count, they don't change this register
+	dim as integer jmpvreg=ctx.jmpvreg, jmppass=ctx.jmppass
 	for ireg as integer = 0 to KREGUPPER
 		if reghandle(ireg)<>KREGFREE andalso reghandle(ireg)<>KREGRSVD andalso reghandle(ireg)<>KREGLOCK then
 			reg_spilling(ireg)
 		end if
 	next
+	ctx.jmpvreg=jmpvreg
+	ctx.jmppass=jmppass
 end sub
 ''==============================================
 ''save calling registers before function calls
