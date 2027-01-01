@@ -17,7 +17,7 @@ name: Artifacts clean-up
 #   e.g. if a tool used by the builds turned out to be compromised.
 #   It is a dry run unless "dry run" is unticked AND "delete" is typed in
 #   the confirmation field. Deleting all artifacts while ci.yml runs makes
-#   its documentation job fail (it downloads the fbc-win64 artifact).
+#   its Windows arm64 job fail (it downloads the fbc-win64 artifact).
 # - on a push that changes this file: a dry run with the daily settings,
 #   which only lists what would be deleted.
 #
