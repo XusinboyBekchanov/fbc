@@ -489,6 +489,8 @@ extern as IR_VTBL irllvm_vtbl
 extern as IR_VTBL irgas64_vtbl
 extern as IR_VTBL irgasarm64_vtbl
 declare function irGasArm64IsReturnedInRegs( byval sym as FBSYMBOL ptr ) as integer
+extern as IR_VTBL irgasarm_vtbl
+declare function irGasArmIsReturnedInRegs( byval sym as FBSYMBOL ptr ) as integer
 declare sub irInit( )
 declare sub irEnd( )
 #if (__FB_DEBUG__ <> 0) orelse defined(__GAS64_DEBUG__)

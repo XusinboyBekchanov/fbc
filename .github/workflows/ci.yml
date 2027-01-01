@@ -285,9 +285,11 @@ jobs:
   # Linux armv7 (32-bit ARM, hard float, e.g. Raspberry Pi), cross-compiled on
   # x86_64 as in St_W's test of #477: arm-linux-gnueabihf-gcc compiles the C
   # code at native speed, only the ARM fbc runs through QEMU user mode (pass
-  # 2 and a hello world). The whole build under QEMU took over 30 minutes,
-  # and there the unit tests stop at once with a "Bus error", so they aren't
-  # run.
+  # 2, a hello world and the unit tests). The whole build under QEMU took over
+  # 30 minutes. The unit tests are compiled with the assembler backend (-gen
+  # gas), which is fast enough. QEMU doesn't handle unaligned accesses like the
+  # kernel does, see .github/arm-alignment.c: without it the tests stop at once
+  # with a "Bus error". The rtlib is compiled to ARM instructions for it.
   # ===========================================================================
   linux-armv7:
     runs-on: ubuntu-24.04
@@ -341,7 +343,7 @@ jobs:
         run: |
           rm -f config.mk
           cat > config.mk <<'EOF'
-          CFLAGS += -Werror
+          CFLAGS += -Werror -marm
           # fbc's default ARM cpu is armv7-a without FPU, but the gcc for
           # armhf uses hard float: "selected architecture lacks an FPU".
           # The bootstrap 1.10.1 fbc has no -arch armv7a+fp yet.
@@ -373,6 +375,14 @@ jobs:
           file hello
           ./hello | tee hello.txt
           grep -q "Hello from FreeBASIC on ARM" hello.txt
+
+      - name: Unit tests (-gen gas)
+        run: |
+          arm-linux-gnueabihf-gcc -O2 -marm -shared -fPIC .github/arm-alignment.c -o arm-alignment.so
+          cd tests
+          make -j$(nproc) -f unit-tests.mk make_fbcunit build_tests \
+            FBC="$PWD/../bin/fbc -i $PWD/../inc -target arm-linux-gnueabihf -gen gas" </dev/null
+          QEMU_SET_ENV=LD_PRELOAD="$PWD/../arm-alignment.so" ./fbc-tests
 
       - name: Upload fbc binary
         if: success()

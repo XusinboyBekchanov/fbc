@@ -603,7 +603,8 @@ private sub hAddMacro( byval macdef as FB_RTL_MACRODEF ptr )
 
 	'' not supported by the C backend?
 	if( (macdef->options and FB_RTL_OPT_NOGCC) <> 0 ) then
-		if( (env.clopt.backend = FB_BACKEND_GCC) or (env.clopt.backend = FB_BACKEND_GASARM64) ) then
+		if( (env.clopt.backend = FB_BACKEND_GCC) or (env.clopt.backend = FB_BACKEND_GASARM64) or _
+		    (env.clopt.backend = FB_BACKEND_GASARM) ) then
 			addbody = FALSE
 			flags or= FB_DEFINE_FLAGS_NOGCC
 		end if

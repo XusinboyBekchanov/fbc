@@ -812,6 +812,13 @@ private function hGetReturnType( byval sym as FBSYMBOL ptr ) as integer
 			return FB_DATATYPE_STRUCT
 		end if
 		return typeAddrOf( FB_DATATYPE_STRUCT )
+
+	case FB_BACKEND_GASARM
+		'' The same, but only up to 4 bytes or up to 4 floats (not on Android)
+		if( irGasArmIsReturnedInRegs( sym ) ) then
+			return FB_DATATYPE_STRUCT
+		end if
+		return typeAddrOf( FB_DATATYPE_STRUCT )
 	end select
 
 	'' 64-bit + gas64 + linux?

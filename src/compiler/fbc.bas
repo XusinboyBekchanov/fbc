@@ -526,7 +526,7 @@ private sub fbcFindBin _
 					elseif( tool = FBCTOOL_LD ) then
 						path = fbcQueryCC( " -print-prog-name=ld" )
 					end if
-				case FB_BACKEND_GAS, FB_BACKEND_GAS64, FB_BACKEND_GASARM64
+				case FB_BACKEND_GAS, FB_BACKEND_GAS64, FB_BACKEND_GASARM64, FB_BACKEND_GASARM
 					#if defined( __FB_FREEBSD__ )
 						'' gas backend? and we are looking for the linker? and we're hosted freebsd?
 						'' switch to ld.bfd instead...
@@ -2279,6 +2279,8 @@ private sub handleOpt _
 			fbc.backend = FB_BACKEND_GAS64
 		case "gasarm64"
 			fbc.backend = FB_BACKEND_GASARM64
+		case "gasarm"
+			fbc.backend = FB_BACKEND_GASARM
 		case else
 			hFatalInvalidOption( arg, is_source )
 		end select
@@ -3024,6 +3026,18 @@ private function hTargetNeedsPIC( ) as integer
 	end if
 end function
 
+'' Can the assembler backend for 32-bit arm be used?
+private function fbcGasArmIsSupported( ) as integer
+	function = FALSE
+	if( fbGetCpuFamily( ) = FB_CPUFAMILY_ARM ) then
+		select case as const( fbGetOption( FB_COMPOPT_TARGET ) )
+		case FB_COMPTARGET_LINUX, FB_COMPTARGET_ANDROID, _
+		     FB_COMPTARGET_FREEBSD, FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD
+			function = (fbGetOption( FB_COMPOPT_CPUTYPE ) >= FB_CPUTYPE_ARMV6)
+		end select
+	end if
+end function
+
 private sub hParseArgs( byval argc as integer, byval argv as zstring ptr ptr )
 	fbc.optid = -1
 
@@ -3148,10 +3162,15 @@ private sub hCheckArgs()
 		end select
 	end if
 
+	'' gas has an own backend for 32-bit arm, it needs at least armv6 with VFP
+	if( (fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS) and fbcGasArmIsSupported( ) ) then
+		fbSetOption( FB_COMPOPT_BACKEND, FB_BACKEND_GASARM )
+	end if
+
 	'' 7. Check whether backend supports the target/arch.
 	'' -gen gas with non-x86 arch or with PIC isn't possible.
 	'' -gen gas64 with non-x86_64 or with PIC isn't possible.
-	'' -gen gasarm64 is only for aarch64, see above.
+	'' -gen gasarm64 is only for aarch64, -gen gasarm only for 32-bit arm, see above.
 	dim as integer badarch = FALSE
 	if( fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GASARM64 ) then
 		select case as const( fbGetOption( FB_COMPOPT_TARGET ) )
@@ -3161,6 +3180,9 @@ private sub hCheckArgs()
 		case else
 			badarch = TRUE
 		end select
+	end if
+	if( fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GASARM ) then
+		badarch = not fbcGasArmIsSupported( )
 	end if
 	if( badarch or ((fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GAS) and _
 	    (fbGetCpuFamily( ) <> FB_CPUFAMILY_X86)) or _
@@ -3481,7 +3503,8 @@ private sub hCompileBas _
 		'' was given (because for -gen gas, the FB backend's .asm output is also
 		'' the final .asm which -RR is supposed to preserve).
 		if( (not fbc.keepasm) and _
-			(((fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) ) or _
+			(((fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) and _
+			   (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) and (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM) ) or _
 			(not fbc.keepfinalasm)) ) then
 			fbcAddTemp( asmfile )
 
@@ -4092,6 +4115,10 @@ private function hAssembleModule( byval module as FBCIOFILE ptr ) as integer
 			if (fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_DARWIN) then
 				ln += "-arch arm64 "
 			endif
+		case FB_CPUFAMILY_ARM
+			if( fbGetOption( FB_COMPOPT_BACKEND ) = FB_BACKEND_GASARM ) then
+				ln += "-meabi=5 "
+			end if
 		end select
 		if( fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_DARWIN ) then
 			ln += "-mmacosx-version-min=" + hDarwinMinVersion( ) + " "
@@ -4649,9 +4676,10 @@ private sub hPrintOptions( byval verbose as integer )
 	print "  -g               Add debug info, enable __FB_DEBUG__, and enable assert()"
 
 	if( verbose ) then
-	print "  -gen gas         Select GNU gas 32-bit assembler backend"
+	print "  -gen gas         Select GNU gas 32-bit assembler backend (x86, arm)"
 	print "  -gen gas64       Select GNU gas 64-bit assembler backend (x86_64, aarch64)"
 	print "  -gen gasarm64    Same as -gen gas64, but only for aarch64"
+	print "  -gen gasarm      Same as -gen gas, but only for 32-bit arm"
 	print "  -gen gcc         Select GNU gcc C backend"
 	print "  -gen llvm        Select LLVM backend"
 	print "  -gen clang       Select clang C backend"
@@ -4891,7 +4919,8 @@ end sub
 
 	if( (fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS)  and _
 		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GAS64) and _
-		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) ) then
+		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM64) and _
+		(fbGetOption( FB_COMPOPT_BACKEND ) <> FB_BACKEND_GASARM) ) then
 		''
 		'' Compile intermediate .c modules produced by -gen gcc
 		''

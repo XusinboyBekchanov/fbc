@@ -342,7 +342,16 @@ function astLoadUOP _
 
 	if( ast.doemit ) then
 		if( (n->op.options and AST_OPOPT_ALLOCRES) <> 0 ) then
-			vr = irAllocVREG( astGetFullType( o ), o->subtype )
+			'' SGN gives a signed result for unsigned operands, like the functions used by the C backend
+			'' (only for this backend: with a result type other than the type of the operand
+			'' ir-tac doesn't reuse the register, which changes the code for x86)
+			if( (env.clopt.backend = FB_BACKEND_GASARM) and (op = AST_OP_SGN) and _
+			    (typeGetClass( n->dtype ) = FB_DATACLASS_INTEGER) and _
+			    (typeGetSize( n->dtype ) = typeGetSize( o->dtype )) ) then
+				vr = irAllocVREG( astGetFullType( n ), n->subtype )
+			else
+				vr = irAllocVREG( astGetFullType( o ), o->subtype )
+			end if
 			v1->vector = n->vector
 			vr->vector = n->vector
 		else

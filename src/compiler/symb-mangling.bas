@@ -847,7 +847,7 @@ private sub hMangleVariable( byval sym as FBSYMBOL ptr )
 				'' !!! TODO !!! - if backend is gas, then can't mix gcc and gas globals
 
 				select case env.clopt.backend
-				case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GAS64, FB_BACKEND_GASARM64
+				case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_GAS64, FB_BACKEND_GASARM64, FB_BACKEND_GASARM
 					if( ( symbGetAttrib( sym ) and FB_SYMBATTRIB_ASMWARN ) = 0 ) then
 						id += "$"
 					end if
@@ -922,7 +922,7 @@ private sub hMangleVariable( byval sym as FBSYMBOL ptr )
 					'' Use the case-sensitive name saved in the alias
 					id = *sym->id.alias
 				end if
-			case FB_BACKEND_GAS64, FB_BACKEND_GASARM64
+			case FB_BACKEND_GAS64, FB_BACKEND_GASARM64, FB_BACKEND_GASARM
 				if( symbGetMangling( sym ) = FB_MANGLING_BASIC ) then
 					'' BASIC mangling, use the upper-cased name
 					id = *sym->id.name

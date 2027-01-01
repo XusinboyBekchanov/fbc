@@ -860,7 +860,7 @@ private sub hLoadProcResult( byval proc as FBSYMBOL ptr )
 		n = rtlStrAllocTempResult( astNewVAR( s ) )
 
 		select case env.clopt.backend
-		case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_LLVM, FB_BACKEND_GAS64, FB_BACKEND_GASARM64
+		case FB_BACKEND_GCC, FB_BACKEND_CLANG, FB_BACKEND_LLVM, FB_BACKEND_GAS64, FB_BACKEND_GASARM64, FB_BACKEND_GASARM
 			n = astNewLOAD( n, symbGetFullType( proc ), TRUE )
 		case FB_BACKEND_GAS
 			select case fbGetOption( FB_COMPOPT_PROFILE )

@@ -391,6 +391,8 @@ function fbGetBackendName _
 		function = "gas64"
 	case FB_BACKEND_GASARM64
 		function = "gasarm64"
+	case FB_BACKEND_GASARM
+		function = "gasarm"
 	end select
 
 end function
@@ -1794,6 +1796,9 @@ function fbGetBackendValistType _
 	case FB_BACKEND_LLVM
 		'' ???
 		typedef = FB_CVA_LIST_POINTER
+
+	case FB_BACKEND_GASARM
+		typedef = FB_CVA_LIST_BUILTIN_ARM
 
 	case FB_BACKEND_GASARM64
 		'' Windows, Apple: va_list is a pointer to the arguments on the stack
