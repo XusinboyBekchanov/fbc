@@ -617,6 +617,7 @@ jobs:
           {
             echo "export PATH=\"$PWD/llvm/bin:\$PATH\""
             echo "export AS=$BIN/aarch64-w64-mingw32-as.exe"
+            echo "export CLANG=$BIN/clang.exe"
             echo "export LD=$BIN/ld.lld.exe"
             echo "export AR=$BIN/llvm-ar.exe"
             echo "export GCC=$BIN/aarch64-w64-mingw32-gcc.exe"
