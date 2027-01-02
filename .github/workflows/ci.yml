@@ -20,6 +20,7 @@ jobs:
   #   fbflags/cflags: added to config.mk (debug fbc: -g -exx, like Travis)
   #   stage2_flags:   added to the fbc that rebuilds fbc (pass 2)
   #   test_flags:     added to the fbc that runs the tests
+  #   skip_tests:     unit tests that can't work with these flags
   # ===========================================================================
   linux:
     runs-on: ubuntu-24.04
@@ -69,6 +70,28 @@ jobs:
             cflags: "-g -Werror -DDEBUG"
             stage2_flags: ""
             test_flags: "-g -exx"
+          - name: "Linux x86 (32-bit, SSE)"
+            arch: x86
+            fbflags: ""
+            cflags: "-Werror"
+            stage2_flags: "-gen gas -fpu sse"
+            test_flags: "-gen gas -fpu sse"
+          # blender-alpha4 calls the MMX routines of gfxlib2, which the PIC
+          # libraries don't have
+          - name: "Linux x86 (32-bit, PIC)"
+            arch: x86
+            fbflags: ""
+            cflags: "-Werror"
+            stage2_flags: "-gen gas -pic"
+            test_flags: "-gen gas -pic"
+            skip_tests: "gfx/blender-alpha4.bas"
+          # the static libX11 needs the libraries it depends on
+          - name: "Linux x86_64 (gas64, static PIE)"
+            arch: x86_64
+            fbflags: ""
+            cflags: "-Werror"
+            stage2_flags: "-gen gas64 -pic -static"
+            test_flags: "-gen gas64 -pic -static -l xcb -l Xau -l Xdmcp"
 
     name: ${{ matrix.name }}
 
@@ -156,6 +179,9 @@ jobs:
       - name: Run unit tests
         run: |
           cd tests
+          if [ -n "${{ matrix.skip_tests }}" ]; then
+            rm ${{ matrix.skip_tests }}
+          fi
           make unit-tests FBC="$PWD/../bin/fbc -i $PWD/../inc ${{ matrix.test_flags }}" </dev/null
 
       - name: Run log tests
