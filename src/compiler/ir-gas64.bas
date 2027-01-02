@@ -1546,6 +1546,10 @@ private sub asm_section(byref section as string)
 				if left(secname,1)="." then secname=mid(secname,2)
 				asm_code(".section __DATA,"+secname)
 			end if
+		elseif ctx.systemv=true andalso (left(section,6)=".ctors" orelse left(section,6)=".dtors") then
+			'' without flags it's neither loaded nor writable by default, and the linker
+			'' wouldn't relocate the addresses in position-independent executables
+			asm_code(".section "+section+",""aw"",@progbits")
 		else
 			asm_code(".section "+section)
 		end if
@@ -1827,7 +1831,7 @@ private sub dbg_addstab(byref txt as string="",byval cod as ubyte,byval desc as 
 end sub
 '' call of a procedure of the C library, in a shared library through the PLT
 private function hCallLib( byref func as string ) as string
-	if ctx.systemv andalso ctx.target<>FB_COMPTARGET_DARWIN andalso fbGetOption( FB_COMPOPT_OUTTYPE ) = FB_OUTTYPE_DYNAMICLIB then
+	if ctx.systemv=true andalso ctx.target<>FB_COMPTARGET_DARWIN andalso fbGetOption( FB_COMPOPT_OUTTYPE ) = FB_OUTTYPE_DYNAMICLIB then
 		return "call "+func+"@PLT"
 	end if
 	return "call "+func
@@ -1846,7 +1850,12 @@ end sub
 private sub dbg_emitstab()
 	dim as ustab stab
 	if ctx.systemv then
-		asm_section(".dbgdat,""a""")
+		'' contains addresses, which must be writable in position-independent code
+		if fbGetOption( FB_COMPOPT_PIC ) then
+			asm_section(".dbgdat,""aw""")
+		else
+			asm_section(".dbgdat,""a""")
+		end if
 	else
 		asm_section(".dbgdat,""dr""")
 	end if
@@ -3342,7 +3351,7 @@ private sub hemitvariable( byval sym as FBSYMBOL ptr )
 		wend
 		if (symbIsCommon(sym)) or ( symbIsPublic( sym ) ) then
 			asm_code(".comm "+*symbGetMangledName( sym )+","+Str(length)+","+Str(iif(ctx.target=FB_COMPTARGET_DARWIN,log2align,align2)))
-			if ctx.systemv andalso ctx.target<>FB_COMPTARGET_DARWIN andalso fbGetOption( FB_COMPOPT_OUTTYPE ) = FB_OUTTYPE_DYNAMICLIB then
+			if ctx.systemv=true andalso ctx.target<>FB_COMPTARGET_DARWIN andalso fbGetOption( FB_COMPOPT_OUTTYPE ) = FB_OUTTYPE_DYNAMICLIB then
 				''some code addresses it directly (rip relative), ld only allows this when it can't be replaced by another module
 				asm_code(".hidden "+*symbGetMangledName( sym ))
 			end if

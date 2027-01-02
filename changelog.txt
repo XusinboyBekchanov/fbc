@@ -139,6 +139,10 @@ Version 1.20.0
 - gas: NOT of a SINGLE/DOUBLE relation gave the result of the relation itself when it was stored from ESI or EDI
 - makefile, gfxlib2: linux-x86: libfbgfxpic.a and libfbgfxmtpic.a had undefined references to the MMX routines, they use the C versions now
 - gas/gas64: IF/WHILE/UNTIL with SHL or SHR as the whole condition took the wrong branch when the shift count was 0
+- gas: -fpu sse: CSNG() or CDBL() of a function result could be lost or not rounded, e.g. csng( f( ) ) = csng( g( ) ) compared an uninitialized register
+- gas: -fpu sse: conversion of SINGLE/DOUBLE values >= 2^63 to ULONGINT gave 9223372036854775808
+- gas64: linux, *bsd: executables made with -pic crashed at startup, the addresses of the module constructors were not relocated (.ctors section without flags); -g -pic made text relocations
+- fbc: linux: programs linked with -pic -static crashed at startup, they are static position independent executables now (rcrt1.o), or normal static programs if the C library has no rcrt1.o
 - fbc: darwin: -dll links with -dylib -install_name and -export with -export_dynamic of the ld of Apple
 - gas64: the internal symbols $mxcsr, $sse41 and $sse41_test are named fb_gas64_mxcsr, fb_gas64_sse41 and fb_gas64_sse41_test ($ starts an immediate value for the assembler of clang)
 - tests: cpp: darwin links the C++ library libc++ (like FreeBSD), there is no libstdc++

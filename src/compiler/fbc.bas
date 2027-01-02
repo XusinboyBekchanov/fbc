@@ -817,10 +817,25 @@ end function
 
 private function hLinkFiles( ) as integer
 	dim as string ldcline, dllname, deffile
+	dim as integer linkpie = any, linkstaticpie = any
 
 	function = FALSE
 
 	hSetOutName( )
+
+	'' -pic: position-independent executable or shared library.
+	'' -pic -static: a static PIE needs the startup code of rcrt1.o, because no
+	'' dynamic linker will relocate it. Without it, link a normal static program.
+	linkpie = fbGetOption( FB_COMPOPT_PIC )
+	linkstaticpie = FALSE
+	if( linkpie and fbc.staticlink and _
+	    (fbGetOption( FB_COMPOPT_OUTTYPE ) = FB_OUTTYPE_EXECUTABLE) and _
+	    (fbGetOption( FB_COMPOPT_TARGET ) <> FB_COMPTARGET_DARWIN) ) then
+		if( fbGetOption( FB_COMPOPT_TARGET ) = FB_COMPTARGET_LINUX ) then
+			linkstaticpie = (len( fbcFindLibFile( iif( fbGetOption( FB_COMPOPT_PROFILE ), @"grcrt1.o", @"rcrt1.o" ) ) ) > 0)
+		end if
+		linkpie = linkstaticpie
+	end if
 
 	select case( fbGetOption( FB_COMPOPT_TARGET ) )
 	case FB_COMPTARGET_WIN32
@@ -1013,7 +1028,7 @@ private function hLinkFiles( ) as integer
 			if( left( dllname, 3 ) = "lib" ) then
 				dllname = right( dllname, len( dllname ) - 3 )
 			end if
-		else
+		elseif( linkstaticpie = FALSE ) then
 			select case as const fbGetOption( FB_COMPOPT_TARGET )
 			case FB_COMPTARGET_FREEBSD
 				ldcline += " -dynamic-linker /libexec/ld-elf.so.1"
@@ -1151,7 +1166,12 @@ private function hLinkFiles( ) as integer
 			''       is required. For android 4.0- this will probably link
 			''       but then segfault when executed on the device.
 
-			ldcline += " -pie"
+			if( linkstaticpie ) then
+				'' The program relocates itself at startup (rcrt1.o)
+				ldcline += " -pie --no-dynamic-linker -z text"
+			elseif( linkpie ) then
+				ldcline += " -pie"
+			end if
 		else
 			'' Dynamic library: no flag needed
 		end if
@@ -1242,14 +1262,14 @@ private function hLinkFiles( ) as integer
 				case FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD
 					ldcline += hFindLib( "gcrt0.o" )
 				case else
-					ldcline += hFindLib( "gcrt1.o" )
+					ldcline += hFindLib( iif( linkstaticpie, @"grcrt1.o", @"gcrt1.o" ) )
 				end select
 			else
 				select case as const fbGetOption( FB_COMPOPT_TARGET )
 				case FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD
 					ldcline += hFindLib( "crt0.o" )
 				case else
-					ldcline += hFindLib( "crt1.o" )
+					ldcline += hFindLib( iif( linkstaticpie, @"rcrt1.o", @"crt1.o" ) )
 				end select
 			end if
 		end if
@@ -1260,7 +1280,7 @@ private function hLinkFiles( ) as integer
 				ldcline += hFindLib( "crti.o" )
 			end if
 
-			if( fbGetOption( FB_COMPOPT_PIC ) ) then
+			if( linkpie ) then
 				ldcline += hFindLib( "crtbeginS.o" )
 			else
 				ldcline += hFindLib( "crtbegin.o" )
@@ -1376,7 +1396,7 @@ private function hLinkFiles( ) as integer
 	case FB_COMPTARGET_LINUX, FB_COMPTARGET_FREEBSD, _
 		FB_COMPTARGET_OPENBSD, FB_COMPTARGET_NETBSD, _
 		FB_COMPTARGET_DRAGONFLY, FB_COMPTARGET_SOLARIS
-		if( fbGetOption( FB_COMPOPT_PIC ) ) then
+		if( linkpie ) then
 			ldcline += hFindLib( "crtendS.o" )
 		else
 			ldcline += hFindLib( "crtend.o" )

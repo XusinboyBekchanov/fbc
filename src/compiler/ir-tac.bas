@@ -2393,10 +2393,8 @@ private sub hFlushCONVERT _
 
 		'' fp to fp conversion with source already on stack? do nothing..
 		if( v2_dclass = FB_DATACLASS_FPOINT ) then
-			if( irGetOption( IR_OPT_FPUCONV ) ) then
-				v1->regFamily = v2->regFamily
-				if( v2->regFamily = IR_REG_FPU_STACK ) then exit sub
-			else
+			'' (SSE: always needs a conversion, also for function results in st(0))
+			if( irGetOption( IR_OPT_FPUCONV ) = FALSE ) then
 				v1->reg = v2->reg
 				v2->reg = INVALID
 				v1->typ = IR_VREGTYPE_REG
